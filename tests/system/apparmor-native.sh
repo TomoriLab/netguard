@@ -96,8 +96,12 @@ for attempt in range(50):
 PY
 journalctl --sync
 journalctl -u "$app" "_PID=$app_pid" --no-pager | grep -F "AppArmor read probe denied"
-audit_match() { grep -F 'apparmor="DENIED"' | grep -F 'profile="netguard-lab-echo"' | grep -F 'name="/opt/netguard-native-demo/read-probe"' | grep -F "pid=$app_pid " ; }
-if ! journalctl -k -b --no-pager | audit_match; then
-    audit_match < /var/log/audit/audit.log
-fi
-printf 'PASS kernel-controlled guard and unprivileged app labels, READY-gated shared namespace, working echo, denied world-readable fixture and matching kernel audit event\n'
+# An unconfined process with the app's filesystem identity must read the same file
+# through the app's mount namespace, so the app's denial comes from its profile.
+app_uid=$(awk '/^Uid:/ { print $5 }' "/proc/$app_pid/status")
+app_gid=$(awk '/^Gid:/ { print $5 }' "/proc/$app_pid/status")
+control=(nsenter --target "$app_pid" --mount --setuid "$app_uid" --setgid "$app_gid" --)
+control_label=$("${control[@]}" cat /proc/self/attr/apparmor/current)
+[[ $control_label == unconfined ]]
+"${control[@]}" cat "$runtime/read-probe" | grep -Fx 'harmless fixture'
+printf 'PASS kernel-controlled guard and unprivileged enforcing app label, READY-gated shared namespace, working echo and profile-denied world-readable fixture\n'
