@@ -4,7 +4,8 @@ set -euo pipefail
 account=${1:?usage: tests/system/rootless-workload.sh ROOTLESS_USER TRUSTED_BINARY RUNTIME_IMAGE}
 uid=$(id -u "$account")
 binary=$(realpath "${2:?pass a trusted Linux NetGuard release binary}")
-cd "$(dirname "$(realpath "$0")")/../../deploy/systemd/rootless-workload"
+root=$(realpath "$(dirname "$0")/../..")
+cd "$root/deploy/systemd/rootless-workload"
 runtime_image=${3:?pass an available Linux runtime image}
 [[ $uid != 0 && -x $binary && -S /run/user/$uid/docker.sock ]]
 as_client() {
@@ -40,7 +41,7 @@ set +e
 refusal=$(as_client run --rm --network none --cap-drop ALL --cap-add NET_ADMIN \
     --user 0:0 --entrypoint /test/netguard \
     --mount "type=bind,src=$binary,dst=/test/netguard,readonly" \
-    --mount "type=bind,src=$PWD/../../examples/client.policy,dst=/test/client.policy,readonly" \
+    --mount "type=bind,src=$root/examples/client.policy,dst=/test/client.policy,readonly" \
     "$runtime_image" guard /test/client.policy 2>&1)
 denied_status=$?
 set -e
