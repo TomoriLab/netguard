@@ -39,5 +39,5 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y apparmor
           bash tests/system/apparmor-policy.sh target/debug/netguard
-      - name: Link generated SELinux policy on Fedora
+      - name: Link generated SELinux policy on AlmaLinux 10.3
         run: bash tests/system/selinux-policy.sh target/debug/netguard

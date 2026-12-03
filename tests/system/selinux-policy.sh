@@ -7,8 +7,8 @@ trap 'rm -rf -- "$dir"' EXIT
 "$binary" generate selinux guard -o "$dir/netguard_guard.cil"
 cmp deploy/selinux/netguard_guard.cil "$dir/netguard_guard.cil"
 
-# Only the disposable Fedora container's policy store is updated.
-image=registry.fedoraproject.org/fedora:44@sha256:d317f1db22b7782036867979e7333f58c81d46a3d9a5ca8e07812118b3373709
+# Only the disposable AlmaLinux container's policy store is updated.
+image=docker.io/library/almalinux:10.3@sha256:ccf217024b3d5e268cc208d1edb384a1edee6359370cf6ea1ecbc42254e57375
 docker run --rm -i "$image" bash -euo pipefail -c '
     cat > /tmp/netguard_guard.cil
     dnf -y -q --setopt=install_weak_deps=False install \
