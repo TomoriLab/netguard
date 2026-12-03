@@ -87,6 +87,32 @@ fn inspection_requires_live_separate_container_network_and_valid_identity() {
 }
 
 #[test]
+fn owner_lookup_reads_a_single_matching_passwd_entry() {
+    assert_eq!(
+        primary_group("owner:x:1000:1200::/home/owner:/bin/sh\n", 1000).unwrap(),
+        1200
+    );
+    for record in [
+        "",
+        "owner:x:1000:1200",
+        ":x:1000:1200::/:/bin/sh",
+        "owner:x:1001:1200::/:/bin/sh",
+        "owner:x:1000:staff::/:/bin/sh",
+        "owner:x:1000:4294967295::/:/bin/sh",
+        "owner:x:1000:1200::/:/bin/sh:extra",
+        "owner:x:1000:1200::/:/bin/sh\nother:x:1000:1201::/:/bin/sh",
+        "owner:x:1000:1200::/:/bin/sh\n\n",
+    ] {
+        assert!(primary_group(record, 1000).is_err());
+    }
+}
+
+#[test]
+fn system_account_lookup_resolves_root_through_the_distribution_getent() {
+    assert!(owner_group(0).unwrap() < u32::MAX);
+}
+
+#[test]
 fn query_returns_after_stdout_closes_and_rejects_oversize_responses() {
     let mut echo = Command::new("/usr/bin/printf");
     assert_eq!(

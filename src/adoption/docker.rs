@@ -115,6 +115,31 @@ fn query(command: &mut Command, source: &str) -> Result<String> {
     result
 }
 
+fn primary_group(record: &str, uid: u32) -> Result<u32> {
+    let line = record.strip_suffix('\n').unwrap_or(record);
+    let fields: Vec<_> = line.split(':').collect();
+    let [name, _, account_uid, primary_gid, _, _, _] = fields.as_slice() else {
+        return Err("invalid passwd record for the rootless Docker owner".into());
+    };
+    if name.is_empty() || line.contains('\n') || account_uid.parse::<u32>().ok() != Some(uid) {
+        return Err("passwd lookup did not return the requested Docker owner".into());
+    }
+    primary_gid
+        .parse::<u32>()
+        .ok()
+        .filter(|&gid| gid != u32::MAX)
+        .ok_or_else(|| "invalid primary GID for the rootless Docker owner".into())
+}
+
+fn owner_group(uid: u32) -> Result<u32> {
+    let mut getent = system_command::trusted(&["/usr/bin/getent", "/bin/getent"])?;
+    let record = query(
+        getent.args(["passwd", &uid.to_string()]),
+        "Docker owner account lookup",
+    )?;
+    primary_group(&record, uid)
+}
+
 impl Client {
     fn connect(uid: Option<u32>) -> Result<Self> {
         let (socket, credentials) = if let Some(uid) = uid {
@@ -129,15 +154,7 @@ impl Client {
                     "rootless Docker runtime directory must be private to its owner".into(),
                 );
             }
-            let mut id = system_command::trusted(&["/usr/bin/id", "/bin/id"])?;
-            let group = query(
-                id.args(["-g", "--", &uid.to_string()]),
-                "Docker owner group lookup",
-            )?;
-            let gid = group.trim_end().parse::<u32>()?;
-            if gid == u32::MAX {
-                return Err("invalid primary GID for the rootless Docker owner".into());
-            }
+            let gid = owner_group(uid)?;
             (dir.join("docker.sock"), Some((uid, gid)))
         } else {
             trusted_path::check(Path::new("/run"), "Docker runtime directory")?;
