@@ -55,7 +55,7 @@ The demo uses the invoking sudo user's rootless Docker socket if it exists. Othe
 | List stored SELinux module sources | `netguard list --selinux` |
 | Check kernel compatibility in an isolated network namespace | `sudo unshare --net netguard doctor @api` |
 
-Use the deployment method below that matches your service. Both `apply` and `guard` change the table in **the caller's network namespace**. Applying the demo's default-deny policy from a host shell can therefore disrupt host traffic. Install production policies and the guard executable in administrator-owned paths. When enforcing a policy specified as `@NAME`, NetGuard checks the ownership and write permissions of the resolved file and its parent directories. The guard repeats these checks when reapplying the policy. Administrators who supply an explicit path are responsible for securing it.
+Use the deployment method below that matches your service. Both `apply` and `guard` change the table in **the caller's network namespace**. Applying the demo's default-deny policy from a host shell can therefore disrupt host traffic. Install production policies and the guard executable in administrator-owned paths. When enforcing a policy specified as `@NAME`, NetGuard checks the ownership and write permissions of the resolved file and its parent directories. The guard repeats these checks when reapplying the policy. Set `NETGUARD_REQUIRE_TRUSTED_POLICY=1` to apply the same regular-file, root-ownership and symlink checks to explicit paths during live operations. The Compose systemd unit enables this setting. Standalone demos use explicit paths with the setting at 0.
 
 ## Policy syntax and privileges
 

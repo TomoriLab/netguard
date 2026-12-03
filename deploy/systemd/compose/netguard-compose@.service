@@ -9,7 +9,19 @@ Type=oneshot
 RemainAfterExit=yes
 Environment=NETGUARD_PROJECT_DIR=/opt/netguard
 Environment=NETGUARD_POLICY_DIR=/etc/netguard
+Environment=NETGUARD_REQUIRE_TRUSTED_POLICY=1
 EnvironmentFile=-/etc/netguard/instances/%i.env
+CapabilityBoundingSet=
+AmbientCapabilities=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+LockPersonality=yes
+RestrictSUIDSGID=yes
+UMask=0077
 ExecStart=/usr/bin/docker --host unix:///run/docker.sock compose --project-name netguard-%i -f ${NETGUARD_PROJECT_DIR}/compose.yaml -f ${NETGUARD_PROJECT_DIR}/compose.release.yaml up --no-build --pull never --wait --wait-timeout 75
 ExecStopPost=/usr/bin/docker --host unix:///run/docker.sock compose --project-name netguard-%i -f ${NETGUARD_PROJECT_DIR}/compose.yaml -f ${NETGUARD_PROJECT_DIR}/compose.release.yaml down --timeout 5
 TimeoutStartSec=120

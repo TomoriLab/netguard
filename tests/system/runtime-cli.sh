@@ -7,7 +7,7 @@ binary=$1
 export NETGUARD_POLICY_DIR
 NETGUARD_POLICY_DIR=$(mktemp -d /run/netguard-cli.XXXXXXXX)
 cleanup() {
-    rm -f -- "$NETGUARD_POLICY_DIR"/{starter.policy,dns.policy,reader.apparmor,guard.cil}
+    rm -f -- "$NETGUARD_POLICY_DIR"/{starter.policy,dns.policy,reader.apparmor,guard.cil,untrusted.policy}
     rmdir -- "$NETGUARD_POLICY_DIR"
 }
 trap cleanup EXIT
@@ -18,6 +18,25 @@ trap cleanup EXIT
 "$binary" list --json | python3 -c 'import json, sys; rows = json.load(sys.stdin)["policies"]; assert [r["name"] for r in rows if r["valid"]] == ["dns.policy", "starter.policy"]'
 "$binary" render @dns | grep -F '192.0.2.53'
 "$binary" doctor @dns
+# Strict deployments reject a direct policy path if its file is owned by a workload.
+printf 'input default drop\noutput default drop\n' > "$NETGUARD_POLICY_DIR/untrusted.policy"
+chown 65534:65534 "$NETGUARD_POLICY_DIR/untrusted.policy"
+if NETGUARD_REQUIRE_TRUSTED_POLICY=1 "$binary" check "$NETGUARD_POLICY_DIR/untrusted.policy"; then
+    echo 'strict mode accepted a non-root-owned policy' >&2
+    exit 1
+fi
+rm "$NETGUARD_POLICY_DIR/untrusted.policy"
+ln -s "$NETGUARD_POLICY_DIR/dns.policy" "$NETGUARD_POLICY_DIR/untrusted.policy"
+if NETGUARD_REQUIRE_TRUSTED_POLICY=1 "$binary" check "$NETGUARD_POLICY_DIR/untrusted.policy"; then
+    echo 'strict mode accepted a policy symlink' >&2
+    exit 1
+fi
+rm "$NETGUARD_POLICY_DIR/untrusted.policy"
+NETGUARD_REQUIRE_TRUSTED_POLICY=1 "$binary" check "$NETGUARD_POLICY_DIR/dns.policy"
+if NETGUARD_REQUIRE_TRUSTED_POLICY=typo "$binary" check @dns; then
+    echo 'strict mode accepted an invalid setting' >&2
+    exit 1
+fi
 "$binary" check @dns
 "$binary" apply @dns
 "$binary" status @dns
