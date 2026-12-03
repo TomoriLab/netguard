@@ -1,10 +1,62 @@
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
 Upstream-Name: NetGuard
 Source: https://github.com/TomoriLab/netguard
+Comment: The installed executable includes Rust runtime components.
+ Their copyright and license notices are in /usr/share/netguard/licenses/rust/.
 
 Files: *
-Copyright: 2026 NetGuard contributors
+Copyright: 2026 Tomori Lab
 License: GPL-2
+
+Files: LICENSE
+Copyright: 1989, 1991 Free Software Foundation, Inc.
+License: verbatim
+ Everyone is permitted to copy and distribute verbatim copies
+ of this license document, but changing it is not allowed.
+
+Files: packaging/licenses/musl-1.2.5.COPYRIGHT
+Copyright: 2005-2020 Rich Felker, et al.
+License: Expat
+Comment: This upstream notice also lists contributors and terms for individual
+ components of musl. The standalone and container builds carry the notice.
+
+Files: packaging/licenses/musl-1.2.5.SOURCE-NOTICES
+Copyright: 1993, 2004 Sun Microsystems, Inc.
+ 1994 David Burren
+ 1998-2014 Solar Designer
+ 2001-2009 Ville Laurikari
+ 2003 Poul-Henning Kamp
+ 2005-2011 Bruce D. Evans, Steven G. Kargl and David Schultz
+ 2008 Stephen L. Moshier
+ 2008 The Android Open Source Project
+ 2011 Valentin Ochs
+ 2011-2012 Nicholas J. Kain
+ 2012-2020 Arm Limited
+License: musl-component-notices
+ This file collects upstream notices from musl 1.2.5. Each entry names the
+ source files it covers and reproduces the corresponding upstream notice.
+ See packaging/licenses/musl-1.2.5.SOURCE-NOTICES in the source distribution
+ for the individual permissions and disclaimers.
+
+License: Expat
+ Permission is hereby granted, free of charge, to any person obtaining
+ a copy of this software and associated documentation files (the
+ "Software"), to deal in the Software without restriction, including
+ without limitation the rights to use, copy, modify, merge, publish,
+ distribute, sublicense, and/or sell copies of the Software, and to
+ permit persons to whom the Software is furnished to do so, subject to
+ the following conditions:
+ .
+ The above copyright notice and this permission notice shall be
+ included in all copies or substantial portions of the Software.
+ .
+ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+ EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+ MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+ IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+ CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
+ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
+ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 License: GPL-2
  This software is distributed under version 2 of the GNU General Public

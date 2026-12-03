@@ -15,7 +15,7 @@ NetGuard는 네트워크 정책으로 컨테이너에 들어오고 나가는 트
 | Debian 13 또는 Ubuntu 26.04 LTS | `sudo apt install ./netguard_*_$(dpkg --print-architecture).deb` |
 | AlmaLinux 10.3 | `sudo dnf install ./netguard-[0-9]*.$(uname -m).rpm` |
 
-패키지 관리자가 `/usr/bin/netguard`와 의존 패키지인 nftables를 설치한다. 설치한 버전은 `/usr/bin/netguard --version`으로 확인한다. root 소유의 정책 디렉터리는 `/etc/netguard`다. 첫 정책은 `sudo netguard init`으로 만들고 대상 네트워크 네임스페이스에서 가드를 시작해 적용한다. 예제 정책은 `/usr/share/doc/netguard/examples/`에 있다.
+패키지 관리자가 `/usr/bin/netguard`와 의존 패키지인 nftables를 설치한다. 설치한 버전은 `/usr/bin/netguard --version`으로 확인한다. root 소유의 정책 디렉터리는 `/etc/netguard`다. 첫 정책은 `sudo netguard init`으로 만들고 대상 네트워크 네임스페이스에서 가드를 시작해 적용한다. 예제 정책은 `/usr/share/doc/netguard/examples/`에 있다. DEB의 저작권 파일은 `/usr/share/doc/netguard/copyright`에 있고 추가 고지는 `/usr/share/netguard/licenses/`에 있다. RPM의 고지는 `/usr/share/licenses/netguard/`에 있다.
 
 ### 소스에서 빌드
 
@@ -53,6 +53,17 @@ sudo ./demo.sh
 ```
 
 데모는 sudo를 호출한 사용자의 rootless Docker 소켓이 있으면 그 소켓을 선택하고 그 외에는 로컬 rootful 소켓을 사용한다. 이미지가 없으면 묶음에서 불러온다. 임시 앱에서 HTTP 8080 응답과 8081 차단을 검사한 뒤 데모 컨테이너와 네트워크를 정리한다. 불러온 이미지는 다음 실행에서 재사용한다. rootless Docker에서도 정책은 호스트 root가 집행한다. 모드를 지정하려면 `sudo ./demo.sh --rootless USER` 또는 `sudo ./demo.sh --rootful`을 사용한다. rootless 계정은 배포 묶음을 읽고 경로를 탐색할 수 있어야 한다.
+
+가드 이미지의 `/usr/share/doc/netguard/`에는 프로젝트 저작권 고지, GPL 원문, 바이너리에 링크한 Rust와 musl의 고지가 들어 있다. 독립 실행 파일 `bin/netguard`를 배포할 때는 `bin/netguard-licenses.tar.gz`를 함께 제공한다.
+
+오프라인 이미지 묶음에는 BusyBox와 nftables를 포함한 Debian 패키지도 들어 있다. 묶음을 재배포할 때는 각 고지를 보존하고 소스 제공 의무가 있는 바이너리에 대응하는 소스를 제공한다. 고정한 BusyBox 이미지의 빌드 파일에서 원본 소스, 적용한 패치, 아키텍처별 `.config` 생성 절차를 확인할 수 있다. [amd64 빌드 파일](https://github.com/docker-library/busybox/blob/066dbf90090ab2dbb905310fac2fa10ea39a7ba6/latest-1/glibc/Dockerfile.builder) · [arm64 빌드 파일](https://github.com/docker-library/busybox/blob/b6edf7d5c5200d629d7c3f7758293a3675471dde/latest-1/glibc/Dockerfile.builder) · [BusyBox 라이선스](https://busybox.net/license.html)
+
+Debian 구성 요소는 아래 명령으로 빌드한 이미지의 소스 패키지 이름과 버전을 확인한다. 같은 버전을 보관하는 Debian 소스 저장소를 활성화한 뒤 `apt-get source PACKAGE=VERSION`으로 필요한 버전을 받는다.
+
+```sh
+docker run --rm --entrypoint dpkg-query netguard-local/netguard:0.1.0 \
+    -W -f='${source:Package}=${source:Version}\n' | sort -u
+```
 
 ## 자주 쓰는 명령
 

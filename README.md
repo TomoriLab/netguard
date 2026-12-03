@@ -38,7 +38,7 @@ Replace the example IP address with your service’s destination address. The ge
 
 ## License
 
-NetGuard is licensed under version 2 of the GNU General Public License (`GPL-2.0-only`). [License text](LICENSE)
+NetGuard is licensed under version 2 of the GNU General Public License (`GPL-2.0-only`). [License](LICENSE)
 
 ## AI-Generated Code Notice
 

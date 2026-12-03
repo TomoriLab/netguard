@@ -42,6 +42,7 @@ jobs:
           version=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["package"]["version"])')
           echo "PACKAGE_VERSION=$version" >> "$GITHUB_ENV"
           mkdir -p "$RUNNER_TEMP/netguard-source" "$RUNNER_TEMP/packages"
+          sha256sum LICENSE NOTICE > "$RUNNER_TEMP/netguard-source/licenses.sha256"
           git archive --format=tar.gz --prefix="netguard-$version/" \
             --output="$RUNNER_TEMP/netguard-source/netguard-$version.tar.gz" HEAD
       - name: Build the Debian package on Debian 13
@@ -65,7 +66,7 @@ jobs:
           docker run --rm -i -e PACKAGE_VERSION \
             -v "$RUNNER_TEMP/netguard-source:/source:ro" -v "$RUNNER_TEMP/packages:/output" \
             "$ALMA_IMAGE" bash -euo pipefail <<'BUILD'
-          dnf install -y --setopt=install_weak_deps=False rpm-build redhat-rpm-config cargo rust gcc gzip tar
+          dnf install -y --setopt=install_weak_deps=False rpm-build redhat-rpm-config cargo rust rust-std-static rust-src gcc gzip tar
           tar -xOf "/source/netguard-$PACKAGE_VERSION.tar.gz" "netguard-$PACKAGE_VERSION/packaging/rpm/netguard.spec" > /tmp/netguard.spec
           rpmbuild -bb --define '_topdir /build' --define '_sourcedir /source' /tmp/netguard.spec
           arch=$(rpm --eval '%{_arch}')
@@ -76,13 +77,15 @@ jobs:
         run: |
           for image in "$DEBIAN_IMAGE" "$UBUNTU_IMAGE"; do
             docker run --rm -i -e DEBIAN_FRONTEND=noninteractive \
+              -v "$RUNNER_TEMP/netguard-source/licenses.sha256:/reference/licenses.sha256:ro" \
               -v "$RUNNER_TEMP/packages:/packages:ro" "$image" \
               bash -s -- deb "$PACKAGE_VERSION" < tests/system/package-install.sh
           done
       - name: Install and remove the RPM on AlmaLinux 10.3
         if: matrix.format == 'rpm'
         run: |
-          docker run --rm -i -v "$RUNNER_TEMP/packages:/packages:ro" "$ALMA_IMAGE" \
+          docker run --rm -i -v "$RUNNER_TEMP/packages:/packages:ro" \
+            -v "$RUNNER_TEMP/netguard-source/licenses.sha256:/reference/licenses.sha256:ro" "$ALMA_IMAGE" \
             bash -s -- rpm "$PACKAGE_VERSION" < tests/system/package-install.sh
       - name: Upload the tested package
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -9,3 +9,10 @@
 !deploy/apparmor/profiles/**
 !deploy/selinux/
 !deploy/selinux/netguard_guard.cil
+!LICENSE
+!NOTICE
+!packaging/
+!packaging/licenses/
+!packaging/licenses/install-rust-notices.sh
+!packaging/licenses/musl-1.2.5.COPYRIGHT
+!packaging/licenses/musl-1.2.5.SOURCE-NOTICES
