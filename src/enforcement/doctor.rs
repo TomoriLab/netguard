@@ -39,7 +39,7 @@ pub(crate) fn run(args: &[String]) -> Result<()> {
             "input default drop\noutput default drop\n",
         )?,
     };
-    super::nft::transaction(&rules, true)?;
+    super::nft::transaction(&rules, super::nft::Operation::Check)?;
     println!("kernel policy dry-run passed");
     Ok(())
 }

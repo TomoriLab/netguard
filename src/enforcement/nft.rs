@@ -1,4 +1,5 @@
 use crate::Result;
+use crate::network_policy::{TABLE_MARKER, TABLE_NAME};
 use std::env;
 use std::fs::{self, File};
 use std::io::{self, Write};
@@ -84,9 +85,181 @@ pub(super) fn command() -> Result<Command> {
     Ok(command)
 }
 
-pub(super) fn transaction(rules: &str, check_only: bool) -> Result<()> {
+const LEGACY_TABLE_NAME: &str = "netguard_lab";
+
+#[derive(Default)]
+struct ManagedTables {
+    current: bool,
+    legacy: bool,
+}
+
+fn query(args: &[&str]) -> Result<Vec<u8>> {
+    let output = command()?.args(args).output()?;
+    if !output.status.success() {
+        return Err(format!(
+            "nft {} failed ({}): {}",
+            args.join(" "),
+            output.status,
+            String::from_utf8_lossy(&output.stderr).trim()
+        )
+        .into());
+    }
+    Ok(output.stdout)
+}
+
+fn managed_tables() -> Result<ManagedTables> {
+    let output = query(&["list", "tables", "inet"])?;
+    let mut tables = ManagedTables::default();
+    for line in output.split(|&byte| byte == b'\n') {
+        match line.strip_prefix(b"table inet ") {
+            Some(name) if name == TABLE_NAME.as_bytes() => tables.current = true,
+            Some(name) if name == LEGACY_TABLE_NAME.as_bytes() => tables.legacy = true,
+            _ => {}
+        }
+    }
+    Ok(tables)
+}
+
+struct LiveTable {
+    handle: u64,
+    listing: String,
+    marked: bool,
+}
+
+impl LiveTable {
+    fn read(name: &str) -> Result<Self> {
+        let bytes = query(&[
+            "--handle",
+            "--numeric-priority",
+            "list",
+            "table",
+            "inet",
+            name,
+        ])?;
+        Self::from_listing(name, std::str::from_utf8(&bytes)?)
+    }
+
+    fn from_listing(name: &str, text: &str) -> Result<Self> {
+        let mut lines = text.lines();
+        let prefix = format!("table inet {name} {{ # handle ");
+        let header = lines
+            .next()
+            .and_then(|line| line.strip_prefix(&prefix))
+            .ok_or("nft did not report the requested table handle")?;
+        // Kernel-owned tables also report the process name after the numeric handle.
+        let (number, owner) = header.split_once(" progname ").unwrap_or((header, ""));
+        let handle = number.parse().map_err(|_| "invalid nft table handle")?;
+        let mut listing = format!("table inet {name} {{");
+        if !owner.is_empty() {
+            listing.push_str(" # progname ");
+            listing.push_str(owner);
+        }
+        listing.push('\n');
+        for line in lines {
+            // nft appends handles to declarations and rules, outside quoted strings.
+            let rule = line
+                .rsplit_once(" # handle ")
+                .filter(|(_, suffix)| suffix.parse::<u64>().is_ok())
+                .map_or(line, |(rule, _)| rule);
+            listing.push_str(rule);
+            listing.push('\n');
+        }
+        let mut properties = listing.lines().skip(1);
+        let mut first = properties.next();
+        if first.is_some_and(|line| line.starts_with("\tflags ")) {
+            first = properties.next();
+        }
+        let marked = first.and_then(|line| line.strip_prefix('\t')) == Some(TABLE_MARKER);
+        Ok(Self {
+            handle,
+            listing,
+            marked,
+        })
+    }
+
+    fn matches_policy(&self, rules: &str) -> bool {
+        // Compare the complete table body apart from the compiler's header and owner comment.
+        let expected = rules
+            .lines()
+            .skip(2)
+            .map(str::trim)
+            .filter(|line| !line.is_empty());
+        let mut actual = self
+            .listing
+            .lines()
+            .skip(1)
+            .filter(|line| !(self.marked && line.strip_prefix('\t') == Some(TABLE_MARKER)))
+            .map(str::trim)
+            .filter(|line| !line.is_empty());
+        for line in expected {
+            if !actual.next().is_some_and(|live| same_rule(line, live)) {
+                return false;
+            }
+        }
+        actual.next().is_none()
+    }
+}
+
+fn same_rule(expected: &str, live: &str) -> bool {
+    if expected == live {
+        return true;
+    }
+    // Only an address operand can change spelling. Preserve quoted strings and all other tokens.
+    for prefix in ["ip saddr ", "ip daddr ", "ip6 saddr ", "ip6 daddr "] {
+        if let (Some((address, rest)), Some((live_address, live_rest))) = (
+            expected
+                .strip_prefix(prefix)
+                .and_then(|rule| rule.split_once(' ')),
+            live.strip_prefix(prefix)
+                .and_then(|rule| rule.split_once(' ')),
+        ) {
+            return rest == live_rest && same_network(address, live_address);
+        }
+    }
+    false
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum Operation {
+    Check,
+    Apply,
+    Migrate,
+}
+
+pub(super) fn transaction(rules: &str, operation: Operation) -> Result<()> {
+    let tables = managed_tables()?;
+    if operation == Operation::Migrate && !tables.current && !tables.legacy {
+        return Err("no NetGuard table to migrate in this network namespace".into());
+    }
+    let mut batch = String::new();
+    if tables.current {
+        let current = LiveTable::read(TABLE_NAME)?;
+        if !current.marked && operation != Operation::Migrate {
+            return Err("inet netguard has no NetGuard ownership marker; inspect the table and use migrate POLICY only for a matching NetGuard deployment".into());
+        }
+        if operation == Operation::Migrate {
+            if !current.matches_policy(rules) {
+                return Err(
+                    "inet netguard differs from the supplied policy; migration refused".into(),
+                );
+            }
+            if current.marked && !tables.legacy {
+                return Ok(());
+            }
+        }
+        batch.push_str(&format!("delete table inet handle {}\n", current.handle));
+    }
+    batch.push_str(rules);
+    if tables.legacy {
+        let legacy = LiveTable::read(LEGACY_TABLE_NAME)?;
+        if legacy.marked || !legacy.matches_policy(rules) {
+            return Err("inet netguard_lab differs from the expected legacy policy; migrate with the currently deployed policy before applying changes".into());
+        }
+        batch.push_str(&format!("delete table inet handle {}\n", legacy.handle));
+    }
+
     let mut command = command()?;
-    if check_only {
+    if operation == Operation::Check {
         command.arg("--check");
     }
     let mut child = command
@@ -97,7 +270,7 @@ pub(super) fn transaction(rules: &str, check_only: bool) -> Result<()> {
         .stdin
         .take()
         .ok_or("missing nft stdin")?
-        .write_all(rules.as_bytes());
+        .write_all(batch.as_bytes());
     let status = child.wait()?;
     if !status.success() {
         return Err(format!("nft transaction failed ({status})").into());
@@ -105,37 +278,13 @@ pub(super) fn transaction(rules: &str, check_only: bool) -> Result<()> {
     Ok(input?)
 }
 
-// nft prints full-width host prefixes without their suffix and drops indentation.
 pub(super) fn matches_live(rules: &str) -> Result<bool> {
-    let output = command()?
-        .args([
-            "--numeric-priority",
-            "list",
-            "table",
-            "inet",
-            "netguard_lab",
-        ])
-        .env("LC_ALL", "C")
-        .output()?;
-    if !output.status.success() {
-        return Err(format!(
-            "cannot inspect inet netguard_lab: {}",
-            String::from_utf8_lossy(&output.stderr).trim()
-        )
-        .into());
+    let tables = managed_tables()?;
+    if !tables.current || tables.legacy {
+        return Ok(false);
     }
-    let live = std::str::from_utf8(&output.stdout)?;
-    let expected = rules.lines().skip(2).flat_map(str::split_whitespace);
-    let mut actual = live.split_whitespace();
-    for token in expected {
-        let Some(live_token) = actual.next() else {
-            return Ok(false);
-        };
-        if token != live_token && !same_network(token, live_token) {
-            return Ok(false);
-        }
-    }
-    Ok(actual.next().is_none())
+    let current = LiveTable::read(TABLE_NAME)?;
+    Ok(current.marked && current.matches_policy(rules))
 }
 
 fn same_network(expected: &str, live: &str) -> bool {
@@ -164,18 +313,23 @@ pub(super) fn status(rules: &str) -> Result<()> {
 
 pub(crate) fn list() -> Result<()> {
     super::authority::require_authority()?;
-    if !command()?
-        .args([
-            "--numeric-priority",
-            "list",
-            "table",
-            "inet",
-            "netguard_lab",
-        ])
-        .status()?
-        .success()
-    {
-        return Err("cannot read the NetGuard table in this network namespace".into());
+    let tables = managed_tables()?;
+    let mut stdout = io::stdout().lock();
+    if tables.current {
+        let current = LiveTable::read(TABLE_NAME)?;
+        stdout.write_all(current.listing.as_bytes())?;
+        if !current.marked {
+            eprintln!("inet netguard has no NetGuard ownership marker.");
+        }
+    }
+    if tables.legacy {
+        stdout.write_all(LiveTable::read(LEGACY_TABLE_NAME)?.listing.as_bytes())?;
+        eprintln!(
+            "Legacy table inet {LEGACY_TABLE_NAME} is active. Stop other writers and run migrate POLICY with the currently deployed policy in this network namespace."
+        );
+    }
+    if !tables.current && !tables.legacy {
+        writeln!(stdout, "No NetGuard table in this network namespace.")?;
     }
     Ok(())
 }

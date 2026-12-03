@@ -8,7 +8,7 @@ const OVERVIEW: &str = "System policy store (default /etc/netguard)
 
 Create and inspect
   generate network|apparmor|selinux ...   Save with --name NAME, or use -o for a draft
-  render POLICY                           Preview the nftables transaction
+  render POLICY                           Preview a new nftables table
   list [--json] [DIR]                     Read a network policy directory
   list --apparmor [--json] [DIR]          List stored AppArmor profiles
   list --selinux [--json] [DIR]           List stored SELinux CIL modules
@@ -19,8 +19,9 @@ Operate in the target network namespace (host root)
   doctor [POLICY]                         Check prerequisites and run a kernel dry-run
   check POLICY                            Validate with nftables without applying
   apply POLICY                            Replace the active NetGuard table once
+  migrate POLICY                          Migrate matching rules from an older NetGuard version
   status POLICY                           Compare the file to the live rules
-  list --live                             Show the actual NetGuard table
+  list --live                             Show the NetGuard table, if present
   guard POLICY                            Apply and continuously reconcile
 
 Use @NAME to reference a network policy from the store. For local drafts, use netguard init ./policies.
@@ -33,14 +34,14 @@ fn command_help(name: &str) -> Result<&'static str> {
             "init [DIR]\nCreate a default-deny starter policy. DIR defaults to /etc/netguard (or NETGUARD_POLICY_DIR). For a local draft, use init ./policies. Existing policies are preserved."
         }
         "list" => {
-            "list [--json] [DIR]\nList .policy files on disk, sorted by name, with validation results. Example: netguard list policies\nIf DIR is omitted, use NETGUARD_POLICY_DIR or /etc/netguard.\nlist --apparmor [--json] [DIR]  List stored AppArmor files.\nlist --selinux [--json] [DIR]  List stored SELinux CIL files.\nlist --live  Show the kernel table in the current namespace (host root)."
+            "list [--json] [DIR]\nList .policy files on disk, sorted by name, with validation results. Example: netguard list policies\nIf DIR is omitted, use NETGUARD_POLICY_DIR or /etc/netguard.\nlist --apparmor [--json] [DIR]  List stored AppArmor files.\nlist --selinux [--json] [DIR]  List stored SELinux CIL files.\nlist --live  Show the NetGuard table in the current network namespace (host root).\nShow any legacy inet netguard_lab table with a migration notice. If neither table exists, print a message and exit 0.\nTo inspect a container policy, run this in the guard's network namespace."
         }
         "generate" => super::generate::HELP,
         "validate" => {
             "validate POLICY [POLICY ...]\nCheck network policy files offline. No root, nftables or running services required.\nExample: netguard validate policies/*.policy"
         }
         "render" => {
-            "render POLICY\nPrint the nftables transaction for a network policy without changing the kernel."
+            "render POLICY\nPrint a create-only nftables transaction for a fresh network namespace. Use apply or guard to update a live policy."
         }
         "doctor" => {
             "doctor [POLICY]\nPrint local capabilities and test whether the target kernel accepts the rules. Run as host root in the target network namespace."
@@ -49,13 +50,16 @@ fn command_help(name: &str) -> Result<&'static str> {
             "check POLICY\nAsk the target kernel to validate the transaction without applying it. Requires host root. Use validate for an offline syntax check."
         }
         "apply" => {
-            "apply POLICY\nReplace the NetGuard table once in the CURRENT network namespace. Requires host root. Use render to preview."
+            "apply POLICY\nReplace the NetGuard table once in the CURRENT network namespace. Requires host root. An existing table must have the NetGuard ownership marker. A matching legacy table can be migrated automatically. See netguard help migrate."
+        }
+        "migrate" => {
+            "migrate POLICY\nStop the old guard and pause other writers to these tables until migration finishes. Run as host root in the target network namespace with the policy currently in effect.\nMove matching legacy rules to the managed table in one transaction. For an unmarked preview table, run this only after confirming it belongs to NetGuard. If both tables exist, both must match POLICY. Migration fails if neither exists or any rules differ.\nVerify with netguard status POLICY before applying any policy changes."
         }
         "guard" => {
-            "guard POLICY\nInstall, verify and continuously reconcile the policy in the CURRENT network namespace. Requires host root. Under systemd, sends READY=1 after verification."
+            "guard POLICY\nInstall, verify and continuously reconcile the policy in the CURRENT network namespace. Requires host root. Under systemd, sends READY=1 after verification.\nDuring an upgrade, stop the old guard first. See netguard help migrate."
         }
         "status" => {
-            "status POLICY\nCompare the file with the live NetGuard table in the current namespace. Requires host root. Exit 0 means they match."
+            "status POLICY\nCompare the file with the live NetGuard table in the current namespace. Requires host root. Exits 0 on a match or nonzero if the table is absent or the rules differ."
         }
         "lsm-status" => {
             "lsm-status PROFILE\nCheck whether the current process has the requested AppArmor profile in enforce mode.\nlsm-status --selinux TYPE\nRequire global SELinux enforcing mode and the current process type."

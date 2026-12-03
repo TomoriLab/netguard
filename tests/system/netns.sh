@@ -106,7 +106,45 @@ printf 'input default drop\noutput default drop\noutput allow tcp invalid 90\n' 
 sed 's/18101/18102/g' examples/client.policy > "$temporary/second.policy"
 "$binary" check examples/client.policy
 expect_failure "$binary" status examples/client.policy
-expect_failure nft list table inet netguard_lab
+expect_failure nft list table inet netguard
+
+# Recreate the unmarked table installed by the last released compiler for this policy.
+install_legacy_client() {
+    "$binary" render examples/client.policy |
+        sed -e '1c table inet netguard_lab {' -e '/^[[:space:]]*comment "Managed by NetGuard v1"$/d' |
+        nft -f -
+}
+install_legacy_client
+nft list table inet netguard_lab > "$temporary/legacy.table"
+# An owner table cannot be replaced even if it carries the NetGuard marker.
+coproc NFT_OWNER { HOME="$temporary" exec nft -i >"$temporary/owner.log" 2>&1; }
+owner_pid=$NFT_OWNER_PID
+owner_input=${NFT_OWNER[1]}
+pids+=("$owner_pid")
+printf '%s\n' 'add table inet netguard { flags owner; comment "Managed by NetGuard v1"; }' >&"$owner_input"
+for attempt in {1..100}; do
+    nft list table inet netguard >/dev/null 2>&1 && break
+    sleep .02
+done
+if ! nft list table inet netguard | grep -F 'flags owner'; then
+    cat "$temporary/owner.log" >&2
+    exit 1
+fi
+if "$binary" apply examples/client.policy 2>"$temporary/transaction.err"; then
+    echo 'apply replaced a table owned by another process' >&2
+    exit 1
+fi
+if ! grep -F 'nft transaction failed' "$temporary/transaction.err"; then
+    cat "$temporary/transaction.err" >&2
+    exit 1
+fi
+nft list table inet netguard_lab | cmp - "$temporary/legacy.table"
+exec {owner_input}>&-
+wait "$owner_pid"
+unset 'pids[-1]'
+expect_failure nft list table inet netguard
+echo "PASS: failed replacement of an owner table preserved the legacy table"
+
 "$binary" apply examples/client.policy
 "$binary" status examples/client.policy
 probe 18101 allowed
@@ -137,7 +175,7 @@ expect_failure "$binary" apply "$temporary/invalid.policy"
 nft list table inet sentinel >/dev/null
 echo "PASS: established TCP survived atomic replacement, new TCP obeyed replacement, invalid input preserved policy"
 
-nft flush chain inet netguard_lab output
+nft flush chain inet netguard output
 expect_failure "$binary" status "$temporary/second.policy"
 probe 18102 blocked
 "$binary" apply "$temporary/second.policy"
@@ -200,12 +238,17 @@ await_policy() {
     return 1
 }
 expect_failure "$binary" guard "$temporary/invalid.policy"
+nft delete table inet netguard
+install_legacy_client
 set_guard_policy examples/client.policy
 "$binary" guard "$guard_policy" >"$temporary/guard.log" 2>&1 &
 guard_pid=$!
 pids+=("$guard_pid")
 await_policy examples/client.policy
-nft flush chain inet netguard_lab output
+nft list table inet netguard >/dev/null
+expect_failure nft list table inet netguard_lab
+echo "PASS: guard startup migrated the active legacy table"
+nft flush chain inet netguard output
 await_policy examples/client.policy
 probe 18101 allowed
 probe 18102 blocked
@@ -219,4 +262,20 @@ await_policy "$temporary/second.policy"
 probe 18102 allowed
 probe 18101 blocked
 echo "PASS: guard rejected invalid startup; repaired drift, retained last good policy after invalid edit and reloaded a valid replacement"
+# An administrator can replace the table while the guard is already running.
+nft -f - <<'NFT'
+delete table inet netguard
+table inet netguard {
+    chain administrator {
+        type filter hook output priority 0; policy accept;
+        tcp dport 18102 drop
+    }
+}
+NFT
+nft list table inet netguard > "$temporary/admin.table"
+sleep 3
+kill -0 "$guard_pid"
+nft list table inet netguard | cmp - "$temporary/admin.table"
+probe 18102 blocked
+echo "PASS: a running guard preserved a replacement table owned by the administrator"
 LAB

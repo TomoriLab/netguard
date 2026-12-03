@@ -2,7 +2,7 @@ abi <abi/4.0>,
 include <tunables/global>
 
 # This profile is for the Python 3 standard-library echo fixture.
-profile netguard-lab-echo {
+profile netguard-native-echo {
     /{,usr/}bin/python3{,.[0-9],.[0-9][0-9]} mrix,
     /opt/netguard-native-demo/echo-service.py r,
     /etc/ld.so.cache r,

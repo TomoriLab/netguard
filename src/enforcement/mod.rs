@@ -3,7 +3,8 @@ pub(crate) mod doctor;
 pub(crate) mod nft;
 
 use crate::Result;
-use nft::{matches_live, status, transaction};
+use crate::network_policy::TABLE_NAME;
+use nft::{Operation, matches_live, status, transaction};
 use std::{env, thread, time::Duration};
 
 fn notify_ready() -> Result<()> {
@@ -27,7 +28,7 @@ fn notify_ready() -> Result<()> {
 }
 
 fn guard(path: &str, mut last_good: String) -> Result<()> {
-    transaction(&last_good, false)?;
+    transaction(&last_good, Operation::Apply)?;
     status(&last_good)?;
     notify_ready()?;
     eprintln!("NetGuard ready: {path}");
@@ -38,9 +39,9 @@ fn guard(path: &str, mut last_good: String) -> Result<()> {
             let candidate = crate::policy_store::compile_runtime(path);
             let desired = candidate.as_ref().unwrap_or(&last_good);
             if !matches_live(desired).unwrap_or(false) {
-                transaction(desired, false)?;
+                transaction(desired, Operation::Apply)?;
                 status(desired)?;
-                eprintln!("Reconciled inet netguard_lab");
+                eprintln!("Reconciled inet {TABLE_NAME}");
             }
             last_good = candidate?;
             Ok(())
@@ -61,8 +62,9 @@ pub(crate) fn execute(action: &str, path: &str) -> Result<()> {
     authority::require_authority()?;
     let rules = crate::policy_store::compile_runtime(path)?;
     match action {
-        "check" => transaction(&rules, true),
-        "apply" => transaction(&rules, false),
+        "check" => transaction(&rules, Operation::Check),
+        "apply" => transaction(&rules, Operation::Apply),
+        "migrate" => transaction(&rules, Operation::Migrate),
         "status" => {
             status(&rules)?;
             println!("in sync: {path}");

@@ -3,7 +3,7 @@ include <tunables/global>
 
 # This named profile is selected explicitly by the service manager.
 # Keep disconnected mounts distinct from normal paths in the service namespace.
-profile netguard-lab-guard flags=(attach_disconnected.path=/netguard-disconnected/) {
+profile netguard-native-guard flags=(attach_disconnected.path=/netguard-disconnected/) {
     /opt/netguard-native-demo/netguard mrix,
     /opt/netguard-native-demo/group.policy r,
     /{,usr/}{bin,sbin}/nft mrix,
@@ -28,12 +28,12 @@ profile netguard-lab-guard flags=(attach_disconnected.path=/netguard-disconnecte
     unix (create) type=dgram,
     # Rust reports nft spawn errors over an unnamed socket pair.
     unix (create) type=seqpacket,
-    unix (send, receive) type=seqpacket peer=(label=netguard-lab-guard),
+    unix (send, receive) type=seqpacket peer=(label=netguard-native-guard),
     /run/systemd/notify w,
     /netguard-disconnected/{run/,}systemd/notify w,
     /run/systemd/journal/stdout rw,
     /dev/null rw,
 
     signal (receive) peer=unconfined,
-    signal (send, receive) set=(chld) peer=netguard-lab-guard,
+    signal (send, receive) set=(chld) peer=netguard-native-guard,
 }

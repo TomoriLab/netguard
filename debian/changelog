@@ -1,3 +1,15 @@
+netguard (0.1.0-3) unstable; urgency=medium
+
+  * Preserve existing administrator tables and verify live rules on migration.
+
+ -- Euiseo Cha <escha@zeroday0619.dev>  Thu, 03 Dec 2026 23:00:00 +0900
+
+netguard (0.1.0-2) unstable; urgency=medium
+
+  * Use the new NetGuard nftables table and report an empty live ruleset.
+
+ -- Euiseo Cha <escha@zeroday0619.dev>  Thu, 03 Dec 2026 22:11:30 +0900
+
 netguard (0.1.0-1) unstable; urgency=medium
 
   * Initial package for the NetGuard container network policy tool.
