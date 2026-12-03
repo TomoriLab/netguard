@@ -32,7 +32,13 @@ pub(crate) fn resolve(arg: &str) -> Result<String> {
 }
 
 pub(crate) fn compile_runtime(reference: &str) -> Result<String> {
-    if reference.starts_with('@') {
+    let require_trusted = match std::env::var_os("NETGUARD_REQUIRE_TRUSTED_POLICY") {
+        None => false,
+        Some(value) if value == "0" => false,
+        Some(value) if value == "1" => true,
+        _ => return Err("NETGUARD_REQUIRE_TRUSTED_POLICY must be 0 or 1".into()),
+    };
+    if reference.starts_with('@') || require_trusted {
         files::compile_named(&resolve(reference)?)
     } else {
         crate::network_policy::compile(reference)

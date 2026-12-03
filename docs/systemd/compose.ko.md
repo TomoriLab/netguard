@@ -17,7 +17,7 @@ sudo python3 tests/system/compose-unit.py
 
 ## 설치
 
-`netguard`를 시스템 실행 경로에 설치하고 배포 묶음을 root가 관리하는 디렉터리에 둔다. 기본 위치는 `/opt/netguard`다. 다른 디렉터리를 사용하려면 `/etc/netguard/instances/demo.env`에서 `NETGUARD_PROJECT_DIR`에 절대 경로를 지정한다. 유닛이 사용하는 Compose 파일과 정책 입력, 실행 스크립트는 신뢰할 수 있는 시스템 설정으로 관리한다.
+`netguard`를 시스템 실행 경로에 설치하고 배포 묶음을 root가 관리하는 디렉터리에 둔다. 기본 위치는 `/opt/netguard`다. 다른 디렉터리를 사용하려면 `/etc/netguard/instances/demo.env`에서 `NETGUARD_PROJECT_DIR`에 절대 경로를 지정한다. 유닛은 가드에 `NETGUARD_REQUIRE_TRUSTED_POLICY=1`을 전달한다. 정책 디렉터리와 파일은 root 소유이며 root만 수정할 수 있어야 한다. 가드는 심볼릭 링크를 거부한다. Compose 파일, 환경 파일, 정책과 실행 스크립트도 root가 관리한다.
 
 ```bash
 # Create the policy named by this example before starting its unit.

@@ -17,7 +17,7 @@ The trial creates one temporary unit instance under `/run/systemd/system`, start
 
 ## Install
 
-Install `netguard` in the system executable path and place the release in a root-controlled directory. The default location is `/opt/netguard`. To use another directory, set `NETGUARD_PROJECT_DIR` to its absolute path in `/etc/netguard/instances/demo.env`. Compose files, policy inputs and scripts executed with this unit are trusted system configuration.
+Install `netguard` in the system executable path and place the release in a root-controlled directory. The default location is `/opt/netguard`. To use another directory, set `NETGUARD_PROJECT_DIR` to its absolute path in `/etc/netguard/instances/demo.env`. The unit sets `NETGUARD_REQUIRE_TRUSTED_POLICY=1` for the guard. The policy directory and file must be root-owned and writable only by root; the guard rejects symlinks. Keep Compose files, environment files, policy inputs and scripts under root control.
 
 ```bash
 # Create the policy named by this example before starting its unit.

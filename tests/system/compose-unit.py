@@ -25,7 +25,9 @@ def main():
         fixture = Path(temp)
         name = fixture.name
         release = fixture / "Release With Spaces"
-        release.symlink_to(root, target_is_directory=True)
+        release.mkdir()
+        for filename in ("compose.yaml", "compose.release.yaml"):
+            (release / filename).write_bytes((root / filename).read_bytes())
         project = f"netguard-{name}"
         unit = f"netguard-compose@{name}.service"
         path = unit_dir / unit
@@ -59,7 +61,10 @@ def main():
         try:
             run(*ctl, "daemon-reload")
             run("systemd-analyze", "verify", str(path))
-            run(*ctl, "start", unit)
+            start = run(*ctl, "start", unit, check=False)
+            if start.returncode:
+                journal = run("journalctl", "-b", "-u", unit, "-n", "100", "--no-pager").stdout
+                raise AssertionError(f"{unit} failed to start:\n{journal}")
             assert run(*ctl, "show", "-p", "SubState", "--value", unit).stdout.strip() == "exited"
             verify_ports()
             print("PASS startup and both HTTP probes", flush=True)

@@ -13,6 +13,8 @@ services:
       - /tmp
       - /run
     command: [guard, /etc/netguard/client.policy]
+    environment:
+      NETGUARD_REQUIRE_TRUSTED_POLICY: ${NETGUARD_REQUIRE_TRUSTED_POLICY:-0}
     volumes:
       - ${NETGUARD_POLICY_DIR:-./demo}:/etc/netguard:ro
     healthcheck:
