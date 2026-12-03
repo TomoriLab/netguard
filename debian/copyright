@@ -1,0 +1,12 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: NetGuard
+Source: https://github.com/TomoriLab/netguard
+
+Files: *
+Copyright: 2026 NetGuard contributors
+License: GPL-2
+
+License: GPL-2
+ This software is distributed under version 2 of the GNU General Public
+ License. The full license text is available on Debian systems in
+ /usr/share/common-licenses/GPL-2.
