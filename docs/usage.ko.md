@@ -30,7 +30,7 @@ DEB와 RPM은 아래 systemd 유닛 템플릿을 설치한다. 서비스 유형�
 | `netns` | [`netguard@NAME.service`](systemd/native.ko.md) | `/run/netns/NAME`에 고정한 워크로드 네트워크 네임스페이스와 root 소유 정책 `/etc/netguard/NAME.policy`. |
 | `compose` | [`netguard-compose@NAME.service`](systemd/compose.ko.md) | Compose 플러그인이 있는 rootful Docker, 배포용 Compose 파일, 로컬 데몬에 적재한 이미지. 인스턴스별 설정은 `/etc/netguard/instances/NAME.env`에 둔다. |
 
-`netguard service list`는 systemd가 로드했거나 부팅 시 자동 시작하도록 설정된 인스턴스를 표시한다. `status`는 한 인스턴스의 systemd 상태와 자동 시작 여부를 보여준다. 두 명령 모두 `--json`을 지원한다. `logs`는 호출자의 저널 읽기 권한으로 해당 서비스의 기록을 조회한다. 새 메시지를 계속 보려면 `--follow`를 붙인다. 차단된 패킷은 [커널 로그](#차단-패킷의-커널-로그)에서 확인한다.
+`netguard service list`는 CLI로 등록했거나 systemd가 로드했거나 자동 시작하도록 설정한 인스턴스를 표시한다. `status`는 한 인스턴스의 systemd 상태와 자동 시작 여부를 보여준다. 두 명령 모두 `--json`을 지원한다. `logs`는 호출자의 저널 읽기 권한으로 해당 서비스의 기록을 조회한다. 새 메시지를 계속 보려면 `--follow`를 붙인다. 차단된 패킷은 [커널 로그](#차단-패킷의-커널-로그)에서 확인한다.
 
 ```sh
 netguard service list --json
@@ -42,6 +42,20 @@ netguard service logs compose demo --follow
 서비스를 시작하기 전에는 `netguard service check`로 패키지 유닛과 준비 상태를 검사한다. `netns`에서는 정책 파일과 고정한 네트워크 네임스페이스를 확인한다. `compose`에서는 Docker 유닛과 CLI, 시스템 Compose 플러그인, 소켓, 프로젝트 파일을 확인한다. 인스턴스 환경 파일의 `NETGUARD_PROJECT_DIR`도 읽는다. 파일 읽기 권한이 root에만 있으면 `sudo`로 검사한다. JSON의 `checks`에는 항목별 결과와 사유가 들어 있다. `fail`은 확인한 문제를, `unknown`은 권한이나 사용자 정의 설정 때문에 확인할 수 없는 항목을 뜻한다. 모든 항목이 `pass`이면 종료 코드가 0이다. Compose 검사는 파일과 실행 파일, 로컬 소켓을 점검한다. 프로젝트를 시작할 때는 데몬 응답과 이미지 준비 여부, 컨테이너 상태를 확인한다.
 
 `netns` 인스턴스 이름은 정책 파일명에서 마지막 `.policy` 확장자를 뺀 이름이다. Compose 이름은 소문자 ASCII 영문자나 숫자로 시작하며 붙임표와 밑줄도 사용할 수 있다.
+
+호스트 root는 패키지 템플릿에 이름 있는 인스턴스를 등록하고 설명과 시작 제한 시간(초)을 설정할 수 있다. 등록한 인스턴스는 처음 시작하기 전부터 목록에 표시된다. 정책 파일과 Compose 배포 파일은 위 표의 경로에 준비한다.
+
+```sh
+sudo netguard service create netns api --description 'API egress guard'
+sudo netguard service edit netns api --start-timeout 45
+netguard service status netns api --json
+sudo netguard service edit netns api --reset-start-timeout
+sudo netguard service remove netns api
+```
+
+같은 명령을 `compose`에도 쓸 수 있다. `create`, `edit`, `remove`는 인스턴스의 `/etc/systemd/system/<유닛>.d/50-netguard.conf`를 변경하고 systemd 설정을 다시 읽는다. 서비스 시작·중지와 부팅 시 자동 시작은 별도 명령으로 제어한다. `edit`은 지정한 필드만 바꾸며 `--reset-description`과 `--reset-start-timeout`은 각각 상위 설정값을 다시 사용하게 한다. `status --json`의 `registered`는 등록 여부이며 `description`, `start_timeout`은 다른 systemd 설정까지 반영된 실효 값이다.
+
+제거하려면 먼저 인스턴스를 중지하고 자동 시작을 해제한다. `remove`의 대상은 NetGuard가 작성한 등록 파일이다. 정책, 네임스페이스, Compose 설정, 관리자의 다른 drop-in은 그대로 보존된다. 등록 제거 후에도 기존 배포는 패키지 템플릿과 이름으로 직접 시작할 수 있다.
 
 호스트 root는 패키지 템플릿의 인스턴스에 `start`, `stop`, `restart`, `enable`, `disable`을 실행할 수 있다. `enable`과 `disable`은 부팅 시 자동 시작 여부를 설정한다. 지금 시작하거나 중지하려면 `--now`를 붙인다. 자동 시작 설정 후 기동에 실패하면 자동 시작 설정은 유지될 수 있다. `netguard service status`로 두 상태를 확인한다.
 
@@ -63,6 +77,53 @@ sudo install -m 0755 target/release/netguard /usr/local/bin/netguard
 netguard --version
 netguard --help
 ```
+
+## 기존 워크로드에 정책 적용
+
+호스트 root로 `/etc/netguard`에 저장한 정책과 대상을 지정한다. 대상은 이름 있는 네트워크 네임스페이스, 실행 중인 Docker 컨테이너 또는 Compose 프로젝트의 서비스다. 네임스페이스에 진입하려면 `CAP_SYS_ADMIN`, nftables 작업에는 `CAP_NET_ADMIN`이 필요하다.
+
+```sh
+sudo netguard adopt netns api --policy @api
+sudo netguard adopt container api-worker --policy @api --apply
+sudo netguard adopt container api-worker --policy @api --status
+sudo netguard adopt compose storefront api --policy @api --guard
+```
+
+기본 동작인 `--check`는 커널에서 규칙을 검증한다. `--apply`는 정책을 한 번 적용하고 `--status`는 현재 규칙과 지정한 정책을 비교한다. `--guard`는 포그라운드에서 2초 간격으로 대상을 확인해 변경된 규칙을 복구한다. 워크로드에 새 네임스페이스가 할당되면 그곳에 정책을 적용한다. 교체 직후에는 감시 프로세스가 새 대상을 확인하기 전에 패킷이 나갈 수 있다. 첫 패킷부터 보호해야 하는 환경에서는 정책 적용을 확인한 뒤 애플리케이션을 시작하도록 구성한다.
+
+Compose 서비스에는 실행 중인 복제본이 하나 있어야 한다. 복제본이 여러 개면 각 컨테이너를 이름이나 ID로 지정한다. 교체 후에도 감시하려면 유지되는 컨테이너 이름이나 Compose 프로젝트와 서비스 이름을 사용한다. 컨테이너 ID는 해당 컨테이너에서만 유효하다. `network_mode: service:...` 또는 `container:...`를 쓰는 워크로드는 네임스페이스를 소유한 컨테이너를 지정한다. 같은 네임스페이스를 쓰는 모든 프로세스에 정책이 적용된다. 호스트 네트워크 모드는 지정할 수 없다.
+
+로컬 rootless Docker를 사용하면 데몬 소유자의 숫자 UID를 지정한다.
+
+```sh
+sudo netguard adopt container api-worker --docker-uid 1000 --policy @api --check
+```
+
+NetGuard는 해당 사용자 권한으로 Docker에서 컨테이너를 조회하고 커널에서 네임스페이스 소유권을 확인한다. 컨테이너 식별 정보는 데몬이 제공하며 정책은 호스트 root 권한으로 집행한다.
+
+부팅 후에도 감시하려면 rootful Docker 프로젝트가 실행되는 호스트의 `/etc/systemd/system/netguard-storefront.service`에 다음 유닛을 저장한다. `storefront`, `api`, `@api`를 운영 중인 프로젝트와 서비스 및 정책 이름으로 바꾼다. 애플리케이션은 Docker나 기존 워크로드 관리자가 부팅 시 시작하도록 구성한다.
+
+```ini
+[Unit]
+Description=NetGuard policy for the storefront API
+After=docker.service
+
+[Service]
+Type=notify
+ExecStart=/usr/bin/netguard adopt compose storefront api --policy @api --guard
+Restart=on-failure
+RestartSec=10s
+
+[Install]
+WantedBy=multi-user.target
+```
+
+```sh
+sudo systemctl daemon-reload
+sudo systemctl enable --now netguard-storefront.service
+```
+
+감시 프로세스는 첫 정책을 검증한 뒤 systemd에 준비 완료를 알린다. 시작 시 실행 중인 대상 컨테이너가 없으면 systemd가 10초 후 다시 시도한다. 감시를 중지해도 현재 네임스페이스에 적용한 규칙은 유지된다.
 
 ## 첫 정책 만들기
 

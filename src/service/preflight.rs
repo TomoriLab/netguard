@@ -151,7 +151,18 @@ pub(crate) fn examine(target: &Target) -> Vec<Check> {
     if !verified {
         return checks;
     }
-    if unit.has_drop_ins() {
+    let external = match unit.has_external_drop_ins() {
+        Ok(external) => external,
+        Err(error) => {
+            checks.push(Check::new(
+                "prerequisites",
+                State::Unknown,
+                error.to_string(),
+            ));
+            return checks;
+        }
+    };
+    if external {
         checks.push(Check::new("prerequisites", State::Unknown, "systemd drop-ins may change the packaged startup requirements; inspect the effective unit with systemctl cat"));
         return checks;
     }

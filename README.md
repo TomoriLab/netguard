@@ -8,7 +8,7 @@ NetGuard applies ingress and egress rules with nftables inside a container’s n
 
 ## Install
 
-For Debian 13, Ubuntu 26.04 LTS and AlmaLinux 10.3, download the package for your architecture from a successful [package workflow run](https://github.com/TomoriLab/netguard/actions/workflows/packages.yml). The [installation guide](docs/usage.md#install) includes the APT and DNF commands. Both packages ship systemd templates for a [named network namespace](docs/systemd/native.md) and a [rootful Compose deployment](docs/systemd/compose.md). After configuring a deployment, use the [service commands](docs/usage.md#manage-systemd-services) to start it and inspect its state.
+For Debian 13, Ubuntu 26.04 LTS and AlmaLinux 10.3, download the package for your architecture from a successful [package workflow run](https://github.com/TomoriLab/netguard/actions/workflows/packages.yml). The [installation guide](docs/usage.md#install) includes the APT and DNF commands. Both packages ship systemd templates for a [named network namespace](docs/systemd/native.md) and a [rootful Compose deployment](docs/systemd/compose.md). After configuring a deployment, use the [service commands](docs/usage.md#manage-systemd-services) to register, edit and remove instances, start workloads and inspect their state.
 
 Build from the source directory on Linux with a Rust toolchain that supports the 2024 edition. Live enforcement requires the `nft` command.
 
@@ -28,6 +28,8 @@ netguard validate @api
 ```
 
 Replace the example IP address with your service’s destination address. The generator writes `/etc/netguard/api.policy`. Preview the rules with `netguard render @api` before applying them in the target network namespace. Run `netguard --help` for the command list or `man netguard` for the packaged command reference.
+
+To cover an existing workload, run `sudo netguard adopt compose PROJECT SERVICE --policy @api` to check its policy. Add `--guard` to enforce it and follow the service across container replacements. The `container` and `netns` selectors also accept a Docker container or a named network namespace.
 
 Before startup, inspect a Compose deployment with `netguard service check compose demo`. During operation, run `sudo netguard diff @api` in the target network namespace to compare its rules with the file. On the host, use `sudo netguard logs --direction out` to inspect dropped outbound packets.
 

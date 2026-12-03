@@ -173,6 +173,48 @@ with a leading plus sign.
 The output also identifies a missing table, a legacy table or a missing
 ownership marker.
 See EXIT STATUS for the comparison result.
+.SS Existing workloads
+.TP
+.BI "adopt netns " name " \-\-policy @" policy
+.TQ
+.BI "adopt container " container " \-\-policy @" policy
+.TQ
+.BI "adopt compose " "project service" " \-\-policy @" policy
+Inspect or apply a named policy in an existing workload's network namespace.
+Use a named namespace, a running Docker container name or ID, or a Compose
+project and service with exactly one running container.
+For a service with multiple replicas, select one container at a time.
+.PP
+Host root needs
+.B CAP_SYS_ADMIN
+to enter the namespace and
+.B CAP_NET_ADMIN
+for the nftables operation.
+Host networking is refused.
+Every process sharing the selected namespace is subject to its rules.
+By default,
+.B \-\-check
+asks the kernel to validate the transaction.
+Choose
+.B \-\-apply
+to install the policy once or
+.B \-\-status
+to compare it with the live rules.
+.PP
+For Docker or Compose, add
+.BI \-\-docker\-uid " uid"
+to query the local rootless daemon as its owner.
+The daemon supplies the container identity.
+NetGuard verifies namespace ownership with the kernel and enforces policy as host root.
+Select the network-owning container for workloads sharing another container's namespace.
+.PP
+.B \-\-guard
+runs in the foreground and waits two seconds between checks.
+It repairs rule changes and applies the policy to a replacement namespace.
+Select a stable container name or a Compose project and service to follow replacements.
+A container ID identifies only one container.
+Traffic can pass before a new namespace is detected and protected.
+Under systemd, the guard sends READY=1 after verifying the initial policy.
 .SS Logs and security modules
 .TP
 .BR logs " [" \-\-direction " " \fBin\fP|\fBout\fP "] [" \-\-lines " " \fIcount\fP "] [" \-\-follow ]
@@ -206,8 +248,32 @@ for a rootful Docker Compose project.
 The commands address instances of the packaged templates in the local
 system manager.
 .TP
+.BI "service create " "type name" " [options]"
+Register an instance of the packaged template.
+Host root may supply a single-line
+.BI \-\-description " text"
+and a positive
+.BI \-\-start\-timeout " seconds" .
+The instance appears in the list before first start.
+Prepare its policy or Compose project separately.
+.TP
+.BI "service edit " "type name" " options"
+Update the specified registration fields as host root.
+Use the same description and timeout options as for creation, or specify
+.B \-\-reset\-description
+or
+.B \-\-reset\-start\-timeout
+to inherit the corresponding systemd setting.
+.TP
+.BI "service remove " "type name"
+Remove the NetGuard registration as host root after stopping the
+instance and disabling boot enablement.
+These registration commands reload systemd.
+The policy file, namespace mount, Compose deployment and other drop-ins
+belong to the deployment and are managed separately.
+.TP
 .BR "service list" " [" \-\-json ]
-List loaded and enabled NetGuard instances.
+List registered, loaded and enabled NetGuard instances.
 .TP
 .BI "service check " "type name" " \fR[\fB\-\-json\fR]"
 Inspect the unit and its startup prerequisites.
@@ -220,7 +286,7 @@ For Compose, this inspects files, executables and the local socket.
 Verify container health after startup.
 .TP
 .BI "service status " "type name" " \fR[\fB\-\-json\fR]"
-Show systemd unit state and boot enablement.
+Show systemd unit state, boot enablement and registration. JSON also reports the effective description and start timeout, including administrator overrides.
 .TP
 .BI "service logs " "type name" " \fR[\fB\-\-follow\fR]"
 Show the unit journal with the caller's journal permissions.
@@ -289,6 +355,9 @@ Set
 .B NETGUARD_PROJECT_DIR
 here to override the default Compose project directory,
 .BR /opt/netguard .
+.TP
+.BI /etc/systemd/system/ unit .d/50\-netguard.conf
+NetGuard's registration drop-in for one system unit instance.
 .TP
 .B /dev/kmsg
 Kernel log device read by

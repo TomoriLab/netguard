@@ -112,6 +112,36 @@ nftables 트랜잭션을 적용하기 전에 현재 커널에서 검증한다.
 정책을 적용하고 검증한 뒤 약 2초마다 파일과 실제 규칙을 확인하여 차이가 생기면 다시 적용한다.
 수정한 정책 파일이 유효하지 않으면 마지막으로 검증한 정책을 사용한다.
 systemd에는 최초 검증 후 \fBREADY=1\fP을 보낸다.
+.SS 기존 워크로드
+.TP
+.B adopt netns \fI이름\fR \-\-policy \fI@정책\fR
+.TQ
+.B adopt container \fI컨테이너\fR \-\-policy \fI@정책\fR
+.TQ
+.B adopt compose \fI프로젝트 서비스\fR \-\-policy \fI@정책\fR
+이미 실행 중인 워크로드의 네트워크 네임스페이스에서 이름으로 저장한 정책을 확인하거나 적용한다.
+이름 있는 네임스페이스, 실행 중인 Docker 컨테이너의 이름이나 ID,
+또는 실행 중인 컨테이너가 하나인 Compose 프로젝트와 서비스를 지정한다.
+서비스에 복제본이 여러 개면 컨테이너를 하나씩 선택한다.
+.PP
+호스트 root가 실행하며 네임스페이스에 진입하려면 \fBCAP_SYS_ADMIN\fP,
+nftables 작업에는 \fBCAP_NET_ADMIN\fP 권한이 필요하다.
+호스트 네트워크 모드의 대상은 거부한다.
+네임스페이스를 공유하는 모든 프로세스에 같은 규칙이 적용된다.
+기본 동작인 \fB\-\-check\fP는 커널에서 트랜잭션을 검증한다.
+\fB\-\-apply\fP는 정책을 한 번 적용하고 \fB\-\-status\fP는 현재 규칙과 정책을 비교한다.
+.PP
+Docker 또는 Compose에서 rootless 데몬을 사용하면 \fB\-\-docker\-uid\fP \fIUID\fP로
+데몬 소유자의 권한으로 컨테이너를 조회한다. 컨테이너 식별 정보는 데몬이 제공한다.
+NetGuard는 커널에서 네임스페이스 소유권을 확인하고 호스트 root 권한으로 정책을 집행한다.
+다른 컨테이너와 네임스페이스를 공유하면 네임스페이스를 소유한 컨테이너를 지정한다.
+.PP
+\fB\-\-guard\fP는 포그라운드에서 2초 간격으로 대상을 확인해 변경된 규칙을 복구하고
+교체된 네임스페이스에 정책을 적용한다.
+교체를 추적하려면 유지되는 컨테이너 이름이나 Compose 프로젝트와 서비스 이름을 지정한다.
+컨테이너 ID는 해당 컨테이너에서만 유효하다.
+새 네임스페이스를 확인하고 정책을 적용하기 전에는 패킷이 통과할 수 있다.
+systemd에서 실행하면 첫 정책을 검증한 뒤 READY=1을 보낸다.
 .SS 로그와 보안 모듈
 .TP
 .B logs \fR[\fB\-\-direction\fR \fBin\fR|\fBout\fR] [\fB\-\-lines\fR \fI개수\fR] [\fB\-\-follow\fR]
@@ -133,8 +163,25 @@ SELinux 전역 모드가 enforcing이고 현재 프로세스 타입이 지정한
 \fBnetns\fP는 이름 있는 네트워크 네임스페이스의 가드를,
 \fBcompose\fP는 호스트의 rootful Docker Compose 프로젝트를 관리한다.
 .TP
+.B service create \fI종류 이름\fR [\fI옵션\fR ...]
+호스트 root 권한으로 패키지 템플릿의 인스턴스를 등록한다.
+\fB\-\-description\fP \fI설명\fP으로 한 줄 설명을,
+\fB\-\-start\-timeout\fP \fI초\fP로 양의 정수 단위 시작 제한 시간을 지정할 수 있다.
+등록한 인스턴스는 처음 시작하기 전부터 목록에 표시된다.
+정책이나 Compose 프로젝트는 별도로 준비한다.
+.TP
+.B service edit \fI종류 이름 옵션\fR ...
+호스트 root 권한으로 등록 설정에서 지정한 항목을 수정한다.
+생성과 같은 옵션을 사용한다. \fB\-\-reset\-description\fP이나
+\fB\-\-reset\-start\-timeout\fP을 지정하면 해당 systemd 설정을 다시 상속한다.
+.TP
+.B service remove \fI종류 이름\fR
+인스턴스를 중지하고 자동 시작을 해제한 뒤 호스트 root 권한으로 등록을 제거한다.
+생성·편집·제거 시 systemd가 설정을 다시 읽는다.
+정책 파일, 네임스페이스 마운트, Compose 배포와 관리자의 다른 drop-in은 별도로 관리한다.
+.TP
 .B service list \fR[\fB\-\-json\fR]
-로드됐거나 자동 시작이 설정된 NetGuard 인스턴스를 나열한다.
+등록됐거나 로드됐거나 자동 시작이 설정된 NetGuard 인스턴스를 나열한다.
 .TP
 .B service check \fI종류 이름\fR [\fB\-\-json\fR]
 서비스를 시작하기 전에 패키지 유닛과 준비 조건을 검사한다.
@@ -142,7 +189,8 @@ SELinux 전역 모드가 enforcing이고 현재 프로세스 타입이 지정한
 각 항목에 \fBpass\fP, \fBfail\fP 또는 \fBunknown\fP과 그 사유를 표시한다.
 .TP
 .B service status \fI종류 이름\fR [\fB\-\-json\fR]
-systemd의 유닛 상태와 자동 시작 여부를 표시한다. 컨테이너의 상태는 별도로 확인한다.
+systemd 유닛 상태, 자동 시작 설정과 등록 여부를 표시한다.
+JSON에는 관리자의 설정까지 반영된 설명과 시작 제한 시간도 포함된다. 컨테이너 상태는 별도로 확인한다.
 .TP
 .B service logs \fI종류 이름\fR [\fB\-\-follow\fR]
 호출자의 권한으로 해당 유닛의 저널을 읽는다. \fB\-\-follow\fP는 새 기록을 계속 표시한다.
@@ -197,6 +245,9 @@ SELinux CIL 모듈은 \fI.cil\fP 확장자를 사용한다.
 .I /etc/netguard/instances/이름.env
 \fBnetguard\-compose@.service\fP의 인스턴스별 환경 설정.
 \fBNETGUARD_PROJECT_DIR\fP로 배포 디렉터리를 지정할 수 있다. 기본값은 \fI/opt/netguard\fP다.
+.TP
+.I /etc/systemd/system/유닛.d/50\-netguard.conf
+NetGuard가 해당 systemd 인스턴스를 등록할 때 작성하는 drop-in 파일.
 .TP
 .I /dev/kmsg
 \fBlogs\fP가 패킷 차단 기록을 읽는 커널 장치.

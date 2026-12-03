@@ -1,3 +1,4 @@
+mod adoption;
 mod apparmor;
 mod cli;
 mod enforcement;

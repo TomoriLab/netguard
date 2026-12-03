@@ -30,7 +30,7 @@ The DEB and RPM install the systemd templates below. Use the instance name with 
 | `netns` | [`netguard@NAME.service`](systemd/native.md) | A workload network namespace pinned at `/run/netns/NAME` and a root-owned policy at `/etc/netguard/NAME.policy`. |
 | `compose` | [`netguard-compose@NAME.service`](systemd/compose.md) | Rootful Docker with the Compose plugin, the deployment's Compose files and locally loaded images. Set instance overrides in `/etc/netguard/instances/NAME.env`. |
 
-`netguard service list` lists loaded or enabled instances. `status` shows the systemd state and boot enablement for one instance. Both commands support `--json`. `logs` reads that instance's service journal with the caller's journal permissions. Use `--follow` to watch new messages. For dropped packets, use the [kernel log](#kernel-logs-for-dropped-packets).
+`netguard service list` lists registered, loaded or enabled instances. `status` shows the systemd state and boot enablement for one instance. Both commands support `--json`. `logs` reads that instance's service journal with the caller's journal permissions. Use `--follow` to watch new messages. For dropped packets, use the [kernel log](#kernel-logs-for-dropped-packets).
 
 ```sh
 netguard service list --json
@@ -42,6 +42,20 @@ netguard service logs compose demo --follow
 Before starting a service, run `netguard service check` to inspect the packaged unit and its prerequisites. For `netns`, it checks the policy file and pinned network namespace. For `compose`, it checks the Docker unit, CLI, system Compose plugin, socket and project files. A readable instance environment file can set `NETGUARD_PROJECT_DIR`. Run with `sudo` when the instance file is restricted to root. The JSON `checks` array gives the result and reason for each item. A `fail` identifies a detected problem. An `unknown` identifies a check that permissions or a custom configuration prevented. The command exits 0 when every item passes. The Compose checks inspect files, executables and the local socket. Verify daemon availability, image readiness and container health when you start the project.
 
 For a `netns` instance, use the policy name without the final `.policy` file extension. Compose names start with a lowercase ASCII letter or digit and may also contain hyphens and underscores.
+
+Host root can register an instance of a packaged template and set its description and start timeout in seconds. Registered instances appear in the inventory before first start. Prepare the policy or Compose deployment at the paths in the table above.
+
+```sh
+sudo netguard service create netns api --description 'API egress guard'
+sudo netguard service edit netns api --start-timeout 45
+netguard service status netns api --json
+sudo netguard service edit netns api --reset-start-timeout
+sudo netguard service remove netns api
+```
+
+The same commands accept `compose`. Creating, editing and removing a registration updates the instance drop-in at `/etc/systemd/system/<unit>.d/50-netguard.conf` and reloads the system manager. Starting, stopping and boot enablement are separate operations. An edit updates only the fields specified. Use `--reset-description` or `--reset-start-timeout` to inherit the corresponding systemd value. In `status --json`, `registered` identifies a saved registration and `description` and `start_timeout` contain effective values, including any administrator overrides.
+
+Stop the instance and disable boot enablement before removing its registration. Removal deletes the NetGuard registration file. Policies, namespace mounts, Compose configuration and other administrator drop-ins are preserved. Existing deployments can still start by template and name after removal.
 
 Host root can `start`, `stop`, `restart`, `enable` or `disable` an instance of a packaged template. `enable` and `disable` set boot behavior. Add `--now` to also start or stop the instance. If startup fails after enablement, the instance can remain enabled. Check both states with `netguard service status`.
 
@@ -63,6 +77,53 @@ sudo install -m 0755 target/release/netguard /usr/local/bin/netguard
 netguard --version
 netguard --help
 ```
+
+## Adopt an existing workload
+
+Run NetGuard as host root. Select a policy in `/etc/netguard` and a named network namespace, a running Docker container or a Compose project and service. NetGuard needs `CAP_SYS_ADMIN` to enter the selected namespace and `CAP_NET_ADMIN` for nftables.
+
+```sh
+sudo netguard adopt netns api --policy @api
+sudo netguard adopt container api-worker --policy @api --apply
+sudo netguard adopt container api-worker --policy @api --status
+sudo netguard adopt compose storefront api --policy @api --guard
+```
+
+The default action, `--check`, asks the kernel to validate the rules. `--apply` installs them once. `--status` compares the live rules with the named policy. `--guard` runs in the foreground, waits two seconds between checks, repairs rule changes and applies the policy when the selected workload gets a new namespace. A new workload can send traffic before the guard detects it. Deployments that require protection from the first packet need to gate application startup on verified policy readiness.
+
+Compose must resolve to one running replica. To cover several replicas, select each by its container name or ID. Use a stable name or a Compose project and service to follow replacements. A container ID identifies only that container. For `network_mode: service:...` or `container:...`, select the container that owns the namespace. All processes sharing it receive the policy. NetGuard refuses host networking.
+
+For a local rootless Docker daemon, pass its owner's numeric UID.
+
+```sh
+sudo netguard adopt container api-worker --docker-uid 1000 --policy @api --check
+```
+
+NetGuard queries Docker as that user and verifies namespace ownership with the kernel. The daemon supplies the container identity. Enforcement runs as host root.
+
+To resume monitoring after boot, save this unit as `/etc/systemd/system/netguard-storefront.service` on the host running the rootful Docker project. Replace `storefront`, `api` and `@api` with your project, service and policy names. Configure Docker or your workload manager to start the application at boot.
+
+```ini
+[Unit]
+Description=NetGuard policy for the storefront API
+After=docker.service
+
+[Service]
+Type=notify
+ExecStart=/usr/bin/netguard adopt compose storefront api --policy @api --guard
+Restart=on-failure
+RestartSec=10s
+
+[Install]
+WantedBy=multi-user.target
+```
+
+```sh
+sudo systemctl daemon-reload
+sudo systemctl enable --now netguard-storefront.service
+```
+
+The guard signals readiness after verifying the initial policy. If the service has no running container at startup, systemd retries after ten seconds. Stopping the guard leaves the installed rules in the current namespace.
 
 ## Create your first policy
 
