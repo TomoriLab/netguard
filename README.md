@@ -1,4 +1,4 @@
-# NetGuard™ 0.1.0
+# NetGuard™
 
 [한국어](README.ko.md)
 

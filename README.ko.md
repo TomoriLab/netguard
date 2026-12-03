@@ -1,4 +1,4 @@
-# NetGuard™ 0.1.0
+# NetGuard™
 
 [English](README.md)
 
