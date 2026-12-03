@@ -1,5 +1,7 @@
 # Native service group
 
+[한국어](native.ko.md)
+
 Run the demo from the repository root on Linux with systemd as PID 1.
 
 ```sh

@@ -1,5 +1,7 @@
 # Rootless workloads with a host-managed NetGuard
 
+[한국어](rootless-docker.ko.md)
+
 The application and its namespace anchor run under the user's rootless Docker daemon with all capabilities dropped. A separate host administrator selects the anchor and starts a root-owned NetGuard in its network namespace. The rootless daemon owner and deployment controller are trusted participants. This setup does not enforce policy against the daemon owner or guarantee availability after an unsupervised restart.
 
 ## Isolated verification

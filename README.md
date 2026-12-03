@@ -29,7 +29,7 @@ Replace the example IP address with your service’s destination address. The ge
 
 ## Documentation
 
-- [Policy syntax, kernel drop logs and tests (Korean)](docs/usage.ko.md)
+- [Policy syntax, kernel drop logs and tests](docs/usage.md)
 - [systemd services](docs/systemd/native.md) · [Docker Compose with systemd](docs/systemd/compose.md) · [Rootless Docker](docs/systemd/rootless-docker.md)
 - [AppArmor with systemd](docs/apparmor/native.md) · [AppArmor with Docker Compose](docs/apparmor/compose.md)
 

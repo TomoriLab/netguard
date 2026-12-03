@@ -1,0 +1,146 @@
+# NetGuard user guide
+
+[한국어](usage.ko.md)
+
+NetGuard controls incoming and outgoing container traffic with nftables rules in the container's network namespace. Processes that share a network namespace share its rules. NetGuard can also generate AppArmor profiles for the application and the guard.
+
+Run the build and test commands in this guide from the repository root.
+
+## Install
+
+On Linux, use a Rust toolchain that supports the 2024 edition. On WSL, check out the source on the Linux filesystem. The executable is named `netguard`. The host that enforces policies needs the nftables `nft` command.
+
+```sh
+cargo build --release --locked --offline
+sudo install -m 0755 target/release/netguard /usr/local/bin/netguard
+netguard --version
+netguard --help
+```
+
+## Create your first policy
+
+NetGuard stores system policies in `/etc/netguard`.
+
+```sh
+sudo netguard init
+sudo netguard generate network --name api --egress tcp 198.51.100.8 443
+netguard list
+netguard validate @api
+```
+
+The first command creates `/etc/netguard/starter.policy`. The second creates `/etc/netguard/api.policy` with one outbound allowance for TCP port 443 at the specified destination. Replace the example address with your service's actual destination. The name `@api` resolves to `api.policy` in the policy store. Generating and validating a policy leaves live traffic unchanged. With the usual umask of 022, the store is created with mode 0755 and policies with mode 0644. Only root can write system policies. Users with read access can list and validate them offline.
+
+Running `init` again preserves existing edits. The `--name` option refuses to overwrite an existing file. To preview a generated policy, omit the name. To draft a policy without administrator privileges, run `netguard init ./policies`, then `netguard generate network --egress tcp 198.51.100.8 443 -o ./policies/api.policy`.
+
+## Test a live connection
+
+Run these commands from the source directory on a Linux host with a local Docker Engine, Compose and Python 3. The build downloads the base images. The demo runs as host root, so keep the executable and scripts in a trusted directory.
+
+```sh
+./scripts/build-demo.sh
+sudo ./demo.sh
+```
+
+The demo uses the invoking sudo user's rootless Docker socket if it exists. Otherwise it selects the local rootful socket. It loads missing images from the bundle, verifies that a temporary application receives an HTTP response on port 8080 and times out on port 8081, then removes the demo containers and network. The loaded images are available for later runs. Host root enforces the policy for rootless Docker workloads as well. Select the mode explicitly with `sudo ./demo.sh --rootless USER` or `sudo ./demo.sh --rootful`. The rootless account needs permission to read the bundle and traverse its directory path.
+
+## Common commands
+
+| Task | Command |
+| --- | --- |
+| Show generator arguments and examples | `netguard generate network --help` |
+| List network policies as JSON | `netguard list --json` |
+| List stored AppArmor profiles | `netguard list --apparmor` |
+| Generate an AppArmor profile for an application | `sudo netguard generate apparmor app web-reader /usr/local/bin/web-reader --read /etc/web-reader/config --tcp4 --name web-reader` |
+| Check kernel compatibility in an isolated network namespace | `sudo unshare --net netguard doctor @api` |
+
+Use the deployment method below that matches your service. Both `apply` and `guard` change the table in **the caller's network namespace**. Applying the demo's default-deny policy from a host shell can therefore disrupt host traffic. Install production policies and the guard executable in administrator-owned paths. When enforcing a policy specified as `@NAME`, NetGuard checks the ownership and write permissions of the resolved file and its parent directories. The guard repeats these checks when reapplying the policy. Administrators who supply an explicit path are responsible for securing it.
+
+## Policy syntax and privileges
+
+The network policy generator starts with a default drop in both directions and adds the requested rules. It validates addresses and ports with the policy compiler and writes a new file in the store when given a name. To update a policy, generate a file under a different name with `-o`, review its contents and then replace the old file. The generator supports `--loopback`, `--neighbor-discovery` and `--no-log`. An ingress rule matches the source address and an egress rule matches the destination address. Both directions match the destination port. NetGuard uses connection tracking for new connections and replies, so established TCP sessions may survive a policy change that narrows access.
+
+The AppArmor generator builds an application profile from the specified executable, file access rules and socket types. General application profiles also include the installed AppArmor `abstractions/base`. Use `generate apparmor guard|echo PROFILE DEPLOYMENT_DIRECTORY` for the guard and example server templates, supplying the profile name and deployment directory. The option `--name web-reader` creates `/etc/netguard/web-reader.apparmor`. Load the profile into the kernel in a separate step. If the guard needs to read a policy outside its executable directory, specify the policy path explicitly.
+
+```sh
+sudo netguard generate apparmor guard web-guard /opt/netguard/bin \
+    --policy /etc/netguard/api.policy --name web-guard
+```
+
+Check the generated profile against the libraries and data paths the application uses. Load it on the target host and test both permitted and denied access.
+
+| Command | Behavior |
+| --- | --- |
+| `list [DIR]`, `list --json [DIR]` | Lists `.policy` files by name with each file's validation result and errors. The default directory is `NETGUARD_POLICY_DIR` if set, otherwise `/etc/netguard`. The default system store also lists network policies from the legacy `policies.d` directory. Use the displayed path to address a legacy file directly. Any invalid policy produces a nonzero exit status after the full listing. |
+| `init [DIR]`, `validate POLICY...` | Creates a starter policy or validates one or more policy files offline. |
+| `generate`, `render POLICY` | Generates a policy or prints the nftables transaction. Both operations can run offline as a regular user. |
+| `check POLICY`, `doctor [POLICY]` | Asks the kernel to validate the policy transaction in the current namespace without applying it. |
+| `apply POLICY` | Replaces the dedicated `inet netguard_lab` table in one transaction. |
+| `list --live`, `status POLICY` | Lists the live NetGuard table in the current namespace or compares it with the rules expected from the policy file. The comparison returns zero when they match. |
+| `guard POLICY` | Applies and verifies the initial policy, then sends systemd `READY=1`. Every two seconds the guard checks for policy changes and missing rules. An invalid file update leaves the last valid policy in effect. |
+| `lsm-status PROFILE` | Checks that the current process is running under the specified AppArmor profile in enforce mode. |
+
+## Deployment
+
+| Environment | Deployment and verification |
+| --- | --- |
+| systemd service | Pair the guard and application units in `deploy/systemd/native/`. A namespace created by `PrivateNetwork` has only loopback. If the service needs external connectivity, provision an interface in a dedicated namespace and select it with `NetworkNamespacePath`. |
+| Rootful Docker | Use the offline demo below or the system unit in `deploy/systemd/compose/`. Only the sidecar holds `NET_ADMIN`. |
+| Rootless Docker | Use `deploy/systemd/rootless-workload/`. The unprivileged user creates the anchor. The host administrator applies the policy before the application starts. This setup trusts the rootless daemon owner and the deployment controller. |
+| AppArmor enforcement | Use `deploy/apparmor/native/` or `deploy/apparmor/compose/`. Load the profiles first and check the processes' actual labels. If `NETGUARD_REQUIRE_APPARMOR` is set, the host guard refuses enforcement unless it has the required label in enforce mode. |
+
+UID 0 or `NET_ADMIN` inside a rootless container is insufficient to enforce a NetGuard policy. The rootless example's host helper verifies the owner UID of the target namespace, pins it with an open file descriptor and enters only the network namespace. To replace the anchor, stop the application first and restart it once the new guard is ready. This procedure depends on controlling the application startup order and trusting the rootless daemon operator.
+
+The offline rootful Docker demo uses an internal bridge on `192.0.2.0/28`. The commands below use an x86_64 image bundle. On AArch64, the bundle filename ends in `linux-arm64.tar.gz`.
+
+```sh
+sudo docker --host unix:///run/docker.sock load -i dist/netguard-images-0.1.0-linux-amd64.tar.gz
+sudo docker --host unix:///run/docker.sock compose -p netguard-demo -f compose.yaml -f compose.release.yaml up --no-build --pull never --wait
+sudo docker --host unix:///run/docker.sock compose -p netguard-demo -f compose.yaml -f compose.release.yaml exec -T guard netguard list --live
+sudo docker --host unix:///run/docker.sock compose -p netguard-demo -f compose.yaml -f compose.release.yaml down
+```
+
+## Kernel logs for dropped packets
+
+The `input log-drops` and `output log-drops` directives log at kernel warning level after the allow rules for each direction. Each direction allows five log messages per minute with an initial burst of ten. Packets over the logging limit are still dropped. With the usual Linux defaults, only the initial network namespace can write these kernel logs. Enable the setting below on hosts where logs from every network namespace may enter the host kernel buffer. The buffer can then contain other tenants' logs, including IP addresses and ports. [Linux kernel netfilter sysctl documentation](https://www.kernel.org/doc/html/latest/networking/netfilter-sysctl.html)
+
+```sh
+sudo sysctl -w net.netfilter.nf_log_all_netns=1
+sudo dmesg --follow | grep --line-buffered -F '[NETGUARD DROP'
+```
+
+On systemd hosts, read the recorded kernel messages from the journal.
+
+```sh
+sudo journalctl -k -g 'NETGUARD DROP'
+```
+
+To persist the setting across reboots, the administrator can set `net.netfilter.nf_log_all_netns = 1` in `/etc/sysctl.d/90-netguard-logging.conf` in the initial namespace. The deployment files leave the host setting under administrator control. The test in `tests/system/drop-logging.py` can temporarily change the setting and restore the original value afterwards.
+
+## Source code and tests
+
+| Directory | Purpose |
+| --- | --- |
+| `src/network_policy/` | Network policy syntax, generation and compilation to nftables rules |
+| `src/apparmor/` | AppArmor profile generation |
+| `src/policy_store/` | Profile storage, lookup by name and listing |
+| `src/enforcement/` | Host privilege checks, nftables enforcement and status checks |
+| `src/cli/` | Subcommands and help |
+| `tests/unit/` | Rust unit tests grouped by domain |
+| `tests/system/` | Integration tests for network namespaces, systemd, Docker, AppArmor and kernel logging |
+
+On each push and pull request, GitHub Actions runs the same unit tests on native Ubuntu 24.04 x86_64 and AArch64 runners. Run these checks locally with the following commands.
+
+```sh
+cargo test --locked --offline --all-targets
+cargo fmt --all --check
+cargo clippy --all-targets --locked --offline -- -D warnings
+```
+
+After a release build, run these tests to verify enforcement in a network namespace. The kernel logging test temporarily changes a host setting when the option shown below is used. Review the kernel logging section before running it.
+
+```sh
+sudo bash tests/system/netns.sh "$(realpath target/release/netguard)"
+sudo python3 tests/system/drop-logging.py "$(realpath target/release/netguard)" --temporary-host-opt-in
+```
+
+`netguard status` checks the NetGuard table. Verify service reachability separately by connecting to the application.

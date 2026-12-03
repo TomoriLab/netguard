@@ -1,5 +1,7 @@
 # Enforced AppArmor for the Docker sidecar
 
+[한국어](compose.ko.md)
+
 The [Compose overlay](../../deploy/apparmor/compose/compose.apparmor.yaml) applies three [image-specific Linux AppArmor profiles](../../deploy/apparmor/compose/profiles) in an isolated rootful Compose project. The guard can read its policy and use nftables with `NET_ADMIN`; the BusyBox test client and HTTP server have separate file and network permissions. The server writes its sample page in tmpfs. The kernel policy is an additional constraint on the existing Compose capability and read-only settings. Custom workloads need profiles matching their own executable, data and network requirements.
 
 ## Run on an AppArmor host

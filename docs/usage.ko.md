@@ -1,5 +1,7 @@
 # NetGuard 사용 가이드
 
+[English](usage.md)
+
 NetGuard는 네트워크 정책으로 컨테이너에 들어오고 나가는 트래픽을 제어한다. 컨테이너의 네트워크 네임스페이스에서 nftables로 이 정책을 적용한다. 같은 네임스페이스를 공유하는 프로세스에는 같은 네트워크 규칙이 적용된다. 앱과 가드 프로세스에 사용할 AppArmor 프로파일도 생성할 수 있다.
 
 이 문서의 빌드·시험 명령은 저장소 최상위 디렉터리에서 실행한다.
@@ -104,7 +106,11 @@ sudo docker --host unix:///run/docker.sock compose -p netguard-demo -f compose.y
 ```sh
 sudo sysctl -w net.netfilter.nf_log_all_netns=1
 sudo dmesg --follow | grep --line-buffered -F '[NETGUARD DROP'
-# systemd 저널에 수집된 커널 로그
+```
+
+systemd 호스트에서는 저널에 기록된 커널 메시지를 확인할 수 있다.
+
+```sh
 sudo journalctl -k -g 'NETGUARD DROP'
 ```
 

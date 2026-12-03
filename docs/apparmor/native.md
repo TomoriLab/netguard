@@ -1,5 +1,7 @@
 # AppArmor for systemd services
 
+[한국어](native.ko.md)
+
 The [guard](../../deploy/apparmor/native/guard.conf) and [application](../../deploy/apparmor/native/app.conf) drop-ins extend the [native systemd units](../systemd/native.md). The verifier installs temporary units below `/run/systemd/system` and the executable, policy and Python fixture in the administrator-owned `/opt/netguard-native-demo`. The latter must permit execution. All artifacts must be on a trusted local filesystem. The test refuses to replace existing demonstration units, deployment directories and loaded profile names.
 
 On an AppArmor-enabled Debian system, build the binary and run the following command from the project root. The test requires nftables, apparmor_parser, systemd, Python 3, util-linux and a readable kernel or audit log.
