@@ -1,4 +1,5 @@
 use crate::Result;
+use crate::network_policy::TABLE_NAME;
 use std::env;
 use std::fs::{self, File};
 use std::io::{self, Write};
@@ -84,7 +85,52 @@ pub(super) fn command() -> Result<Command> {
     Ok(command)
 }
 
+const LEGACY_TABLE_NAME: &str = "netguard_lab";
+
+#[derive(Default)]
+struct ManagedTables {
+    current: bool,
+    legacy: bool,
+}
+
+fn query(args: &[&str]) -> Result<Vec<u8>> {
+    let output = command()?.args(args).output()?;
+    if !output.status.success() {
+        return Err(format!(
+            "nft {} failed ({}): {}",
+            args.join(" "),
+            output.status,
+            String::from_utf8_lossy(&output.stderr).trim()
+        )
+        .into());
+    }
+    Ok(output.stdout)
+}
+
+fn managed_tables() -> Result<ManagedTables> {
+    let output = query(&["list", "tables", "inet"])?;
+    let mut tables = ManagedTables::default();
+    for line in output.split(|&byte| byte == b'\n') {
+        match line.strip_prefix(b"table inet ") {
+            Some(name) if name == TABLE_NAME.as_bytes() => tables.current = true,
+            Some(name) if name == LEGACY_TABLE_NAME.as_bytes() => tables.legacy = true,
+            _ => {}
+        }
+    }
+    Ok(tables)
+}
+
+fn read_table(name: &str) -> Result<Vec<u8>> {
+    query(&["--numeric-priority", "list", "table", "inet", name])
+}
+
 pub(super) fn transaction(rules: &str, check_only: bool) -> Result<()> {
+    let migration = if managed_tables()?.legacy {
+        // Adding before deleting also accepts a concurrent migration of the same table.
+        format!("add table inet {LEGACY_TABLE_NAME}\ndelete table inet {LEGACY_TABLE_NAME}\n")
+    } else {
+        String::new()
+    };
     let mut command = command()?;
     if check_only {
         command.arg("--check");
@@ -93,11 +139,11 @@ pub(super) fn transaction(rules: &str, check_only: bool) -> Result<()> {
         .args(["--file", "-"])
         .stdin(Stdio::piped())
         .spawn()?;
-    let input = child
-        .stdin
-        .take()
-        .ok_or("missing nft stdin")?
-        .write_all(rules.as_bytes());
+    let mut stdin = child.stdin.take().ok_or("missing nft stdin")?;
+    let input = stdin
+        .write_all(rules.as_bytes())
+        .and_then(|()| stdin.write_all(migration.as_bytes()));
+    drop(stdin);
     let status = child.wait()?;
     if !status.success() {
         return Err(format!("nft transaction failed ({status})").into());
@@ -107,24 +153,12 @@ pub(super) fn transaction(rules: &str, check_only: bool) -> Result<()> {
 
 // nft prints full-width host prefixes without their suffix and drops indentation.
 pub(super) fn matches_live(rules: &str) -> Result<bool> {
-    let output = command()?
-        .args([
-            "--numeric-priority",
-            "list",
-            "table",
-            "inet",
-            "netguard_lab",
-        ])
-        .env("LC_ALL", "C")
-        .output()?;
-    if !output.status.success() {
-        return Err(format!(
-            "cannot inspect inet netguard_lab: {}",
-            String::from_utf8_lossy(&output.stderr).trim()
-        )
-        .into());
+    let tables = managed_tables()?;
+    if !tables.current || tables.legacy {
+        return Ok(false);
     }
-    let live = std::str::from_utf8(&output.stdout)?;
+    let output = read_table(TABLE_NAME)?;
+    let live = std::str::from_utf8(&output)?;
     let expected = rules.lines().skip(2).flat_map(str::split_whitespace);
     let mut actual = live.split_whitespace();
     for token in expected {
@@ -164,18 +198,19 @@ pub(super) fn status(rules: &str) -> Result<()> {
 
 pub(crate) fn list() -> Result<()> {
     super::authority::require_authority()?;
-    if !command()?
-        .args([
-            "--numeric-priority",
-            "list",
-            "table",
-            "inet",
-            "netguard_lab",
-        ])
-        .status()?
-        .success()
-    {
-        return Err("cannot read the NetGuard table in this network namespace".into());
+    let tables = managed_tables()?;
+    let mut stdout = io::stdout().lock();
+    if tables.current {
+        stdout.write_all(&read_table(TABLE_NAME)?)?;
+    }
+    if tables.legacy {
+        stdout.write_all(&read_table(LEGACY_TABLE_NAME)?)?;
+        eprintln!(
+            "Legacy table inet {LEGACY_TABLE_NAME} is active. Stop the old guard and apply the policy or start the upgraded guard in this network namespace to migrate."
+        );
+    }
+    if !tables.current && !tables.legacy {
+        writeln!(stdout, "No NetGuard table in this network namespace.")?;
     }
     Ok(())
 }

@@ -11,7 +11,7 @@ guard=netguard-native-guard.service
 app=netguard-native-app.service
 units=/run/systemd/system
 runtime=/opt/netguard-native-demo
-for name in netguard-lab-guard netguard-lab-echo; do
+for name in netguard-native-guard netguard-native-echo; do
     if grep -q "^$name (" "$loaded"; then echo "Profile $name already loaded" >&2; exit 1; fi
 done
 for unit in "$guard" "$app"; do
@@ -32,12 +32,12 @@ cleanup() {
     systemctl daemon-reload
     for name in "${active_profiles[@]}"; do apparmor_parser -R "$profiles/$name"; done
     rm -f -- "$runtime"/{echo-service.py,group.policy,netguard,read-probe}
-    rm -f -- "$profiles/netguard-lab-guard" "$profiles/netguard-lab-echo"
+    rm -f -- "$profiles/netguard-native-guard" "$profiles/netguard-native-echo"
     rmdir "$profiles" "$runtime"
 }
 trap cleanup EXIT
 for role in guard echo; do
-    name="netguard-lab-$role"
+    name="netguard-native-$role"
     "$binary" generate apparmor "$role" "$name" "$runtime" > "$profiles/$name"
     apparmor_parser -aT "$profiles/$name"
     active_profiles+=("$name")
@@ -70,11 +70,11 @@ systemctl daemon-reload
 systemctl start "$app"
 guard_pid=$(systemctl show "$guard" --value -p MainPID)
 app_pid=$(systemctl show "$app" --value -p MainPID)
-grep -Fx 'netguard-lab-guard (enforce)' "/proc/$guard_pid/attr/apparmor/current"
+grep -Fx 'netguard-native-guard (enforce)' "/proc/$guard_pid/attr/apparmor/current"
 app_label=$(cat "/proc/$app_pid/attr/apparmor/current")
 # AppArmor can stack the DynamicUser transition with its initial unconfined label.
 case "$app_label" in
-    'netguard-lab-echo (enforce)'|'netguard-lab-echo//&unconfined (enforce)') printf '%s\n' "$app_label" ;;
+    'netguard-native-echo (enforce)'|'netguard-native-echo//&unconfined (enforce)') printf '%s\n' "$app_label" ;;
     *) printf 'Unexpected workload AppArmor label: %s\n' "$app_label" >&2; exit 1 ;;
 esac
 [[ $(stat -Lc %i "/proc/$guard_pid/ns/net") == "$(stat -Lc %i "/proc/$app_pid/ns/net")" ]]

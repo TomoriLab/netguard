@@ -87,11 +87,18 @@ sudo netguard generate apparmor guard web-guard /opt/netguard/bin \
 | `init [DIR]`, `validate POLICY...` | 시작 정책을 만들거나 하나 이상의 정책 파일을 오프라인에서 검사한다. |
 | `generate`, `render POLICY` | 정책 생성 또는 nft 트랜잭션 출력. 일반 사용자가 오프라인에서 실행할 수 있다. |
 | `check POLICY`, `doctor [POLICY]` | 현재 네임스페이스에서 정책 트랜잭션을 변경 없이 커널로 검증한다. |
-| `apply POLICY` | 전용 inet netguard_lab 테이블을 한 트랜잭션으로 교체한다. |
-| `list --live`, `status POLICY` | 전자는 현재 네임스페이스의 실제 NetGuard 테이블을 출력한다. 후자는 파일에서 기대한 규칙과 비교하고 일치하면 0을 반환한다. |
+| `apply POLICY` | 전용 `inet netguard` 테이블을 한 트랜잭션으로 교체한다. |
+| `list --live` | 현재 네트워크 네임스페이스의 NetGuard 테이블을 출력한다. 테이블이 없으면 안내 문구를 출력하고 종료 코드 0을 반환한다. 컨테이너 정책을 확인하려면 가드의 네트워크 네임스페이스에서 실행한다. 저장된 정책 파일은 `netguard list`로 조회한다. |
+| `status POLICY` | 현재 적용된 규칙을 정책 파일과 비교한다. 테이블이 없거나 규칙이 다르면 0이 아닌 종료 코드를 반환한다. |
 | `guard POLICY` | 최초 적용·확인 후 systemd READY=1을 전송한다. 2초마다 정책 변경과 규칙 손실을 점검한다. 잘못된 파일 변경에는 마지막 정상 정책을 유지한다. |
 | `lsm-status PROFILE` | 현재 프로세스가 해당 AppArmor 프로파일의 enforce 모드인지 확인한다. |
 | `lsm-status --selinux TYPE` | 시스템이 enforcing 모드이며 현재 프로세스의 SELinux 타입이 기대값과 일치하는지 확인한다. |
+
+## `inet netguard_lab`에서 업그레이드
+
+이전 테이블이 있으면 `netguard list --live`는 해당 테이블과 이전 절차 안내를 출력한다. 조회는 읽기 전용이다. 먼저 기존 가드를 중지한다. 같은 네트워크 네임스페이스에서 기존 정책으로 새 가드를 시작하거나 `sudo netguard apply POLICY`를 실행한다. 두 명령 모두 하나의 nftables 트랜잭션으로 `inet netguard`에 정책을 적용하고 `inet netguard_lab`을 제거한다. 같은 네임스페이스에서 `sudo netguard status POLICY`로 결과를 확인한다.
+
+네이티브 AppArmor 예제를 수동 설치했다면 AppArmor 프로파일과 systemd 드롭인 양쪽에서 이름을 `netguard-native-guard`와 `netguard-native-echo`로 변경한다. 갱신한 프로파일을 로드하고 `sudo systemctl daemon-reload`를 실행한 뒤 `netguard-native-guard.service`와 `netguard-native-app.service`를 재시작한다.
 
 ## 배포 방식
 

@@ -37,13 +37,13 @@ pub(crate) fn render(args: &[String]) -> Result<String> {
             };
             let (template, label) = if role == "guard" {
                 (
-                    include_str!("../../deploy/apparmor/profiles/netguard-lab-guard"),
-                    "netguard-lab-guard",
+                    include_str!("../../deploy/apparmor/profiles/netguard-native-guard"),
+                    "netguard-native-guard",
                 )
             } else {
                 (
-                    include_str!("../../deploy/apparmor/profiles/netguard-lab-echo"),
-                    "netguard-lab-echo",
+                    include_str!("../../deploy/apparmor/profiles/netguard-native-echo"),
+                    "netguard-native-echo",
                 )
             };
             let mut out = String::new();

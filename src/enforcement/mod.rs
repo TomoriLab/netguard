@@ -3,6 +3,7 @@ pub(crate) mod doctor;
 pub(crate) mod nft;
 
 use crate::Result;
+use crate::network_policy::TABLE_NAME;
 use nft::{matches_live, status, transaction};
 use std::{env, thread, time::Duration};
 
@@ -40,7 +41,7 @@ fn guard(path: &str, mut last_good: String) -> Result<()> {
             if !matches_live(desired).unwrap_or(false) {
                 transaction(desired, false)?;
                 status(desired)?;
-                eprintln!("Reconciled inet netguard_lab");
+                eprintln!("Reconciled inet {TABLE_NAME}");
             }
             last_good = candidate?;
             Ok(())

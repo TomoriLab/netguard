@@ -4,6 +4,8 @@ use std::error::Error;
 use std::fmt::Write;
 use std::net::IpAddr;
 
+pub(crate) const TABLE_NAME: &str = "netguard";
+
 #[derive(Default)]
 struct Chain {
     default: Option<&'static str>,
@@ -99,8 +101,8 @@ pub(crate) fn compile_source(path: &str, source: &str) -> Result<String, Box<dyn
                 .map_err(|message| format!("{path}:{}: {message}", index + 1))?;
         }
     }
-    let mut output = String::from(
-        "add table inet netguard_lab\ndelete table inet netguard_lab\ntable inet netguard_lab {\n",
+    let mut output = format!(
+        "add table inet {TABLE_NAME}\ndelete table inet {TABLE_NAME}\ntable inet {TABLE_NAME} {{\n"
     );
     for (name, chain) in ["input", "output"].into_iter().zip(chains) {
         let default = chain

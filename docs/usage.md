@@ -87,11 +87,18 @@ Check the generated profile against the libraries and data paths the application
 | `init [DIR]`, `validate POLICY...` | Creates a starter policy or validates one or more policy files offline. |
 | `generate`, `render POLICY` | Generates a policy or prints the nftables transaction. Both operations can run offline as a regular user. |
 | `check POLICY`, `doctor [POLICY]` | Asks the kernel to validate the policy transaction in the current namespace without applying it. |
-| `apply POLICY` | Replaces the dedicated `inet netguard_lab` table in one transaction. |
-| `list --live`, `status POLICY` | Lists the live NetGuard table in the current namespace or compares it with the rules expected from the policy file. The comparison returns zero when they match. |
+| `apply POLICY` | Replaces the dedicated `inet netguard` table in one transaction. |
+| `list --live` | Shows the NetGuard table in the current network namespace. If the table is absent, prints a message and exits with status 0. For a container deployment, run this in the guard’s network namespace. Use `netguard list` to see saved policy files. |
+| `status POLICY` | Compares the live rules with the policy file. A missing table or a mismatch returns a nonzero exit status. |
 | `guard POLICY` | Applies and verifies the initial policy, then sends systemd `READY=1`. Every two seconds the guard checks for policy changes and missing rules. An invalid file update leaves the last valid policy in effect. |
 | `lsm-status PROFILE` | Checks that the current process is running under the specified AppArmor profile in enforce mode. |
 | `lsm-status --selinux TYPE` | Checks global enforcing mode and the current process’s SELinux type. |
+
+## Upgrading from `inet netguard_lab`
+
+If the old table is present, `netguard list --live` shows it with a migration notice. Listing is read-only. Stop the old guard first. In the same network namespace, start the upgraded guard with the same policy or run `sudo netguard apply POLICY`. Both commands install the policy in `inet netguard` and remove `inet netguard_lab` in one nftables transaction. Verify the result there with `sudo netguard status POLICY`.
+
+If you installed the native AppArmor example manually, update both the AppArmor profiles and the systemd drop-ins to use `netguard-native-guard` and `netguard-native-echo`. Load the updated profiles, run `sudo systemctl daemon-reload`, then restart `netguard-native-guard.service` and `netguard-native-app.service`.
 
 ## Deployment
 
