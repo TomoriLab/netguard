@@ -44,6 +44,8 @@ jobs:
         run: sudo bash tests/system/runtime-cli.sh target/release/netguard
       - name: Verify packet filtering and guard reconciliation
         run: sudo bash tests/system/netns.sh target/release/netguard
+      - name: Adopt an existing named namespace and verify traffic across replacement
+        run: sudo bash tests/system/adopt-netns.sh target/release/netguard
       - name: Verify kernel drop logs
         run: sudo python3 tests/system/drop-logging.py target/release/netguard --temporary-host-opt-in
       - name: Verify native systemd workloads
@@ -119,6 +121,15 @@ jobs:
       - name: Verify rootless denial and host enforcement on replacement
         if: matrix.mode == 'rootless'
         run: sudo bash demo.sh --rootless "$(id -un)"
+      - name: Adopt running Docker containers and Compose services
+        env:
+          MODE: ${{ matrix.mode }}
+        run: |
+          if [[ "$MODE" == rootless ]]; then
+            sudo bash tests/system/adopt-docker.sh bin/netguard "$(id -un)"
+          else
+            sudo bash tests/system/adopt-docker.sh bin/netguard
+          fi
       - name: Collect Docker diagnostics on failure
         if: failure()
         run: |

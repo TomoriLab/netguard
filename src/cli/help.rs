@@ -11,6 +11,7 @@ Create and inspect
   render POLICY                           Preview a new nftables table
   list [--json] [DIR]                     Read a network policy directory
   service ...                             Manage NetGuard systemd instances
+  adopt netns|container|compose ...       Manage policy on an existing workload
   logs [--direction in|out]               Read kernel packet drop records
   list --apparmor [--json] [DIR]          List stored AppArmor profiles
   list --selinux [--json] [DIR]           List stored SELinux CIL modules
@@ -34,7 +35,10 @@ In the release directory, 'sudo ./demo.sh' tests allowed and blocked connections
 fn command_help(name: &str) -> Result<&'static str> {
     Ok(match name {
         "service" => {
-            "service ACTION [ARGS]\nManage packaged NetGuard services with the local system manager.\nservice list [--json]\nservice check netns|compose NAME [--json]\nservice status netns|compose NAME [--json]\nservice logs netns|compose NAME [--follow]\nservice start|stop|restart netns|compose NAME\nservice enable|disable netns|compose NAME [--now]\nChanges require host root. See 'netguard help service ACTION' for details."
+            "service ACTION [ARGS]\nManage packaged NetGuard services with the local system manager.\nservice list [--json]\nservice create|edit netns|compose NAME [SETTINGS]\nservice remove netns|compose NAME\nservice check netns|compose NAME [--json]\nservice status netns|compose NAME [--json]\nservice logs netns|compose NAME [--follow]\nservice start|stop|restart netns|compose NAME\nservice enable|disable netns|compose NAME [--now]\nChanges require host root. See 'netguard help service ACTION' for details."
+        }
+        "adopt" => {
+            "adopt netns NAME --policy @NAME [--check|--apply|--status|--guard]\nadopt container NAME_OR_ID --policy @NAME [--docker-uid UID] [--check|--apply|--status|--guard]\nadopt compose PROJECT SERVICE --policy @NAME [--docker-uid UID] [--check|--apply|--status|--guard]\nRun on the host as root. The default is a kernel dry run. Use --apply for one-time enforcement and --status to compare live rules. Compose selects exactly one running replica. Use --docker-uid for a local rootless Docker owner. All workloads sharing the namespace share its rules. Use --guard to monitor the target and reapply policy after namespace replacement."
         }
         "init" => {
             "init [DIR]\nCreate a default-deny starter policy. DIR defaults to /etc/netguard (or NETGUARD_POLICY_DIR). For a local draft, use init ./policies. Existing policies are preserved."
@@ -87,12 +91,21 @@ fn command_help(name: &str) -> Result<&'static str> {
 
 fn service_help(verb: &str) -> Result<&'static str> {
     Ok(match verb {
+        "create" => {
+            "service create netns|compose NAME [--description TEXT] [--start-timeout SECONDS]\nRegister an instance of a packaged template with systemd. Creation leaves the workload stopped or running as before. Use 'service check' to inspect its prerequisites."
+        }
+        "edit" => {
+            "service edit netns|compose NAME [--description TEXT | --reset-description] [--start-timeout SECONDS | --reset-start-timeout]\nChange at least one registered setting. Reset restores the inherited systemd value. Run 'service status' to inspect effective values."
+        }
+        "remove" => {
+            "service remove netns|compose NAME\nRemove the NetGuard registration of a stopped, disabled instance. The workload policy, Compose files and administrator drop-ins stay in place. Use 'service disable' and 'service stop' first if necessary."
+        }
         "check" => {
             "service check netns|compose NAME [--json]\nInspect the packaged unit and its startup prerequisites before starting an instance."
         }
-        "list" => "service list [--json]\nList loaded and enabled NetGuard instances.",
+        "list" => "service list [--json]\nList registered, loaded, or enabled NetGuard instances.",
         "status" => {
-            "service status netns|compose NAME [--json]\nShow unit state, boot enablement and unit file. Compose container health is checked separately."
+            "service status netns|compose NAME [--json]\nShow unit state, boot enablement, registration, effective settings and unit file. Compose container health is checked separately."
         }
         "logs" => {
             "service logs netns|compose NAME [--follow]\nRead the service journal with your current permissions. Packet drops appear in the host kernel log."

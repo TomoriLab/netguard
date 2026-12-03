@@ -35,7 +35,7 @@ fn dispatch(args: &[String]) -> Result<ExitCode> {
         if matches!(path, [family, _, ..] if family == "service") {
             return help::show(&path[..2]).map(|()| ExitCode::SUCCESS);
         }
-        let topic = if matches!(command.as_str(), "diff" | "logs") {
+        let topic = if matches!(command.as_str(), "diff" | "logs" | "adopt") {
             &args[..1]
         } else {
             path
@@ -63,6 +63,7 @@ fn execute(command: &str, args: &[String]) -> Result<()> {
         return Ok(());
     }
     match args {
+        [action, args @ ..] if action == "adopt" => return crate::adoption::run(args),
         [action, args @ ..] if action == "logs" => return crate::packet_logs::run(args),
         [action, args @ ..] if action == "service" => return service::run(args),
         [action, args @ ..] if action == "init" => return policy_store::files::run(args),

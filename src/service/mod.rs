@@ -1,3 +1,4 @@
+pub(crate) mod instance_config;
 mod manager;
 pub(crate) mod preflight;
 
@@ -101,7 +102,7 @@ impl Change {
     }
 }
 
-pub(crate) fn change(action: Change, target: &Target, now: bool) -> Result<()> {
+fn require_host_root() -> Result<()> {
     if !host_root(
         &fs::read_to_string("/proc/self/status")?,
         &fs::read_to_string("/proc/self/uid_map")?,
@@ -111,7 +112,21 @@ pub(crate) fn change(action: Change, target: &Target, now: bool) -> Result<()> {
                 .into(),
         );
     }
-    manager::change(action, target, now)
+    Ok(())
+}
+
+pub(crate) fn change(action: Change, target: &Target, now: bool) -> Result<()> {
+    require_host_root()?;
+    instance_config::with_lock(|| manager::change(action, target, now))
+}
+
+pub(crate) fn configure(
+    target: &Target,
+    operation: instance_config::Operation,
+    updates: &instance_config::Updates,
+) -> Result<()> {
+    require_host_root()?;
+    manager::configure(target, operation, updates)
 }
 
 #[cfg(test)]

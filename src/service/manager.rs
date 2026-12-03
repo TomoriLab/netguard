@@ -1,5 +1,6 @@
-use super::{Change, Target};
+use super::{Change, Target, instance_config};
 use crate::{Result, system_command};
+use instance_config::{Operation, Updates};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io::ErrorKind;
@@ -7,7 +8,7 @@ use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-const PROPERTIES: &str = "Id,LoadState,ActiveState,SubState,UnitFileState,Result,FragmentPath,DropInPaths,NeedDaemonReload";
+const PROPERTIES: &str = "Id,LoadState,ActiveState,SubState,UnitFileState,Result,FragmentPath,DropInPaths,NeedDaemonReload,Description,TimeoutStartUSec,Job";
 
 pub(crate) struct Unit {
     pub(crate) name: Target,
@@ -17,6 +18,10 @@ pub(crate) struct Unit {
     pub(crate) enabled: String,
     pub(crate) result: String,
     pub(crate) fragment: String,
+    pub(crate) registered: bool,
+    pub(crate) description: String,
+    pub(crate) start_timeout: String,
+    job: String,
     id: String,
     drop_ins: String,
     needs_reload: bool,
@@ -76,6 +81,10 @@ pub(super) fn inspect(target: &Target) -> Result<Unit> {
     };
     Ok(Unit {
         name: target.clone(),
+        registered: instance_config::is_managed(target, &instance_config::path(target))?,
+        description: get("Description")?,
+        start_timeout: get("TimeoutStartUSec")?,
+        job: get("Job")?,
         id: get("Id")?,
         load: get("LoadState")?,
         active: get("ActiveState")?,
@@ -171,18 +180,21 @@ fn unit_paths() -> Result<Vec<PathBuf>> {
 
 pub(crate) fn list() -> Result<Vec<Unit>> {
     let loaded = listed_targets("list-units", "--all")?;
-    let mut enabled = listed_targets("list-unit-files", "--state=enabled,enabled-runtime")?;
+    let mut candidates = listed_targets("list-unit-files", "--state=enabled,enabled-runtime")?;
     // systemd can report only the template when an unloaded target enables a concrete instance.
     for directory in unit_paths()? {
-        collect_enabled(&directory, &mut enabled)?;
+        collect_enabled(&directory, &mut candidates)?;
     }
+    candidates.extend(loaded.iter().cloned());
+    candidates.extend(instance_config::registered()?);
     let mut units = Vec::new();
-    for target in loaded.union(&enabled) {
+    for target in &candidates {
         let unit = inspect(target)?;
-        if unit.load != "not-found"
-            && unit.id == target.unit()
-            && (loaded.contains(target)
-                || matches!(unit.enabled.as_str(), "enabled" | "enabled-runtime"))
+        if unit.id == target.unit()
+            && (unit.registered
+                || (unit.load != "not-found"
+                    && (loaded.contains(target)
+                        || matches!(unit.enabled.as_str(), "enabled" | "enabled-runtime"))))
         {
             units.push(unit);
         }
@@ -237,8 +249,25 @@ fn first_fragment(paths: &[PathBuf], name: &str) -> Result<Option<PathBuf>> {
 }
 
 impl Unit {
-    pub(super) fn has_drop_ins(&self) -> bool {
-        !self.drop_ins.is_empty()
+    pub(super) fn has_external_drop_ins(&self) -> Result<bool> {
+        let managed = instance_config::path(&self.name);
+        for path in property_paths(&self.drop_ins)? {
+            if !self.registered || path != managed {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    fn require_removable(&self) -> Result<()> {
+        if self.active != "inactive" || self.enabled != "disabled" || !self.job.is_empty() {
+            return Err(format!(
+                "cannot remove {} (state={}, autostart={}, job={}): stop and disable the instance and wait for pending jobs",
+                self.id, self.active, self.enabled,
+                if self.job.is_empty() { "none" } else { &self.job }
+            ).into());
+        }
+        Ok(())
     }
 
     pub(super) fn require_vendor_template(&self) -> Result<()> {
@@ -345,6 +374,41 @@ pub(super) fn change(action: Change, target: &Target, now: bool) -> Result<()> {
         return Err(error);
     }
     Ok(())
+}
+
+pub(super) fn configure(target: &Target, operation: Operation, updates: &Updates) -> Result<()> {
+    instance_config::change(
+        target,
+        operation,
+        updates,
+        || {
+            let unit = show(target)?;
+            unit.require_vendor_template()?;
+            if operation == Operation::Remove {
+                unit.require_removable()?;
+            }
+            Ok(())
+        },
+        || {
+            query(&["daemon-reload"])?;
+            let unit = show(target)?;
+            unit.require_vendor_template()?;
+            let managed = instance_config::path(target);
+            let effective = property_paths(&unit.drop_ins)?.contains(&managed);
+            if unit.registered != effective {
+                return Err(format!(
+                    "systemd's effective drop-ins for {} disagree with {}",
+                    target.unit(),
+                    managed.display()
+                )
+                .into());
+            }
+            if operation == Operation::Remove && !unit.registered {
+                unit.require_removable()?;
+            }
+            Ok(())
+        },
+    )
 }
 
 pub(crate) fn logs(target: &Target, follow: bool) -> Result<()> {

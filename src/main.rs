@@ -1,7 +1,9 @@
+mod adoption;
 mod apparmor;
 mod cli;
 mod enforcement;
 mod linux_identity;
+mod linux_open;
 mod network_policy;
 mod output;
 mod packet_logs;

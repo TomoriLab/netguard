@@ -1,6 +1,6 @@
 Name:           netguard
 Version:        0.2.0
-Release:        3%{?dist}
+Release:        4%{?dist}
 Summary:        Container network policy enforcement for Linux
 
 License:        GPL-2.0-only
@@ -76,6 +76,10 @@ fi
 %{_datadir}/netguard
 
 %changelog
+* Fri Dec 04 2026 Tomori Lab - 0.2.0-4
+- Manage persistent systemd instance registrations from the CLI.
+- Adopt existing Docker workloads and named network namespaces.
+
 * Fri Dec 04 2026 Tomori Lab - 0.2.0-3
 - Ship English and Korean netguard(1) manual pages.
 

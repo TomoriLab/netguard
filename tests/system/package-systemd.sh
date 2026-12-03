@@ -51,6 +51,7 @@ timeout 90 docker exec "$guest" sh -c '
     done
 '
 docker cp "${packages[0]}" "$guest:/var/tmp/netguard.$format"
+docker cp "$(dirname "$0")/service-config.sh" "$guest:/var/tmp/service-config.sh"
 docker exec -i "$guest" bash -euo pipefail -s -- "$format" <<'GUEST'
 format=$1
 export LC_ALL=C
@@ -90,6 +91,7 @@ local_link="/etc/systemd/system/multi-user.target.wants/$local_unit"
 test -L "$local_link"
 
 install_package
+bash /var/tmp/service-config.sh
 # A profile's base name may itself end in .policy.
 name=packaged.policy
 unit="netguard@$name.service"

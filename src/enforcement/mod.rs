@@ -1,4 +1,5 @@
 mod authority;
+pub(crate) use authority::require_authority;
 pub(crate) mod doctor;
 pub(crate) mod nft;
 
@@ -7,7 +8,7 @@ use crate::network_policy::TABLE_NAME;
 use nft::{Operation, matches_live, status, transaction};
 use std::{env, thread, time::Duration};
 
-fn notify_ready() -> Result<()> {
+pub(crate) fn notify_ready() -> Result<()> {
     use std::os::linux::net::SocketAddrExt;
     use std::os::unix::ffi::OsStrExt;
     use std::os::unix::net::{SocketAddr, UnixDatagram};
@@ -27,6 +28,19 @@ fn notify_ready() -> Result<()> {
     Ok(())
 }
 
+pub(crate) fn reconcile(path: &str, last_good: Option<&str>) -> Result<String> {
+    let candidate = crate::policy_store::compile_runtime(path);
+    let Some(desired) = candidate.as_deref().ok().or(last_good) else {
+        return candidate;
+    };
+    if !matches_live(desired).unwrap_or(false) {
+        transaction(desired, Operation::Apply)?;
+        status(desired)?;
+        eprintln!("Reconciled inet {TABLE_NAME}");
+    }
+    candidate
+}
+
 fn guard(path: &str, mut last_good: String) -> Result<()> {
     transaction(&last_good, Operation::Apply)?;
     status(&last_good)?;
@@ -35,17 +49,7 @@ fn guard(path: &str, mut last_good: String) -> Result<()> {
     let mut previous_error = String::new();
     loop {
         thread::sleep(Duration::from_secs(2));
-        let result: Result<()> = (|| {
-            let candidate = crate::policy_store::compile_runtime(path);
-            let desired = candidate.as_ref().unwrap_or(&last_good);
-            if !matches_live(desired).unwrap_or(false) {
-                transaction(desired, Operation::Apply)?;
-                status(desired)?;
-                eprintln!("Reconciled inet {TABLE_NAME}");
-            }
-            last_good = candidate?;
-            Ok(())
-        })();
+        let result = reconcile(path, Some(&last_good)).map(|rules| last_good = rules);
         let diagnostic = result.err().map(|e| e.to_string()).unwrap_or_default();
         if diagnostic != previous_error {
             if diagnostic.is_empty() {
@@ -59,13 +63,13 @@ fn guard(path: &str, mut last_good: String) -> Result<()> {
 }
 
 pub(crate) fn diff(path: &str) -> Result<bool> {
-    authority::require_authority()?;
+    require_authority()?;
     let rules = crate::policy_store::compile_runtime(path)?;
     nft::report(&rules, path, &mut std::io::stdout().lock())
 }
 
 pub(crate) fn execute(action: &str, path: &str) -> Result<()> {
-    authority::require_authority()?;
+    require_authority()?;
     let rules = crate::policy_store::compile_runtime(path)?;
     match action {
         "check" => transaction(&rules, Operation::Check),

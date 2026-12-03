@@ -72,7 +72,7 @@ fn open_config(path: &Path) -> Result<File> {
     // Nonblocking open also avoids waiting on a FIFO if an administrator replaces the file.
     let file = fs::OpenOptions::new()
         .read(true)
-        .custom_flags(0o4000)
+        .custom_flags(crate::linux_open::NONBLOCK)
         .open(path)?;
     let actual = file.metadata()?;
     if (actual.dev(), actual.ino()) != (expected.dev(), expected.ino()) {
@@ -151,7 +151,18 @@ pub(crate) fn examine(target: &Target) -> Vec<Check> {
     if !verified {
         return checks;
     }
-    if unit.has_drop_ins() {
+    let external = match unit.has_external_drop_ins() {
+        Ok(external) => external,
+        Err(error) => {
+            checks.push(Check::new(
+                "prerequisites",
+                State::Unknown,
+                error.to_string(),
+            ));
+            return checks;
+        }
+    };
+    if external {
         checks.push(Check::new("prerequisites", State::Unknown, "systemd drop-ins may change the packaged startup requirements; inspect the effective unit with systemctl cat"));
         return checks;
     }

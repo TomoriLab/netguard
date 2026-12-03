@@ -1,3 +1,12 @@
+netguard (0.2.0-4) unstable; urgency=medium
+
+  * Create, edit and remove systemd instance registrations for namespace
+    guards and Compose projects. List saved instances before first start.
+  * Check, apply and monitor policies on existing named network namespaces,
+    Docker containers and Compose services, including rootless Docker.
+
+ -- Euiseo Cha <escha@zeroday0619.dev>  Fri, 04 Dec 2026 01:37:11 +0900
+
 netguard (0.2.0-3) unstable; urgency=medium
 
   * Install the English and Korean netguard(1) manual pages.
