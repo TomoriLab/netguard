@@ -1,55 +1,12 @@
+mod difference;
+pub(super) use difference::report;
+
 use crate::Result;
 use crate::network_policy::{TABLE_MARKER, TABLE_NAME};
 use std::env;
-use std::fs::{self, File};
 use std::io::{self, Write};
-use std::os::fd::AsRawFd;
-use std::os::unix::fs::{FileExt, MetadataExt};
-use std::os::unix::process::CommandExt;
-use std::path::{Component, Path};
+use std::path::Path;
 use std::process::{Command, Stdio};
-
-unsafe extern "C" {
-    fn fcntl(fd: i32, command: i32, argument: i32) -> i32;
-}
-
-const F_SETFD: i32 = 2;
-
-fn require_elf(executable: &File) -> Result<()> {
-    let mut signature = [0; 4];
-    if executable.read_at(&mut signature, 0)? != signature.len() || signature != *b"\x7fELF" {
-        return Err("nft executable must be an ELF binary".into());
-    }
-    Ok(())
-}
-
-fn trusted_executable(path: &Path) -> Result<File> {
-    if !path.is_absolute() || path.components().any(|part| part == Component::ParentDir) {
-        return Err("nft executable path must be absolute without parent components".into());
-    }
-    let resolved = fs::canonicalize(path)?;
-    for directory in path.ancestors().skip(1).chain(resolved.ancestors().skip(1)) {
-        let info = fs::metadata(directory)?;
-        if !info.is_dir() || info.uid() != 0 || info.mode() & 0o022 != 0 {
-            return Err(format!(
-                "untrusted nft executable directory: {}",
-                directory.display()
-            )
-            .into());
-        }
-    }
-    let expected = fs::metadata(&resolved)?;
-    if !expected.is_file() || expected.uid() != 0 || expected.mode() & 0o022 != 0 {
-        return Err(format!("untrusted nft executable: {}", path.display()).into());
-    }
-    let executable = File::open(&resolved)?;
-    let actual = executable.metadata()?;
-    if actual.dev() != expected.dev() || actual.ino() != expected.ino() {
-        return Err(format!("nft executable changed while opening: {}", path.display()).into());
-    }
-    require_elf(&executable)?;
-    Ok(executable)
-}
 
 pub(super) fn command() -> Result<Command> {
     let path = if let Some(override_path) = env::var_os("NETGUARD_NFT") {
@@ -66,23 +23,7 @@ pub(super) fn command() -> Result<Command> {
             .ok_or("nft is unavailable in standard system paths; install nftables or set NETGUARD_NFT to its absolute path")?
             .to_path_buf()
     };
-    let executable = trusted_executable(&path)?;
-    let mut command = Command::new(format!("/proc/self/fd/{}", executable.as_raw_fd()));
-    command
-        .env_clear()
-        .env("PATH", "/usr/sbin:/usr/bin:/sbin:/bin")
-        .env("LC_ALL", "C");
-
-    // Keep the verified ELF inode pinned until exec.
-    unsafe {
-        command.pre_exec(move || {
-            if fcntl(executable.as_raw_fd(), F_SETFD, 0) == -1 {
-                return Err(io::Error::last_os_error());
-            }
-            Ok(())
-        });
-    }
-    Ok(command)
+    crate::system_command::from_path("nft", &path)
 }
 
 const LEGACY_TABLE_NAME: &str = "netguard_lab";
@@ -177,20 +118,18 @@ impl LiveTable {
         })
     }
 
-    fn matches_policy(&self, rules: &str) -> bool {
-        // Compare the complete table body apart from the compiler's header and owner comment.
-        let expected = rules
-            .lines()
-            .skip(2)
-            .map(str::trim)
-            .filter(|line| !line.is_empty());
-        let mut actual = self
-            .listing
+    fn body(&self) -> impl Iterator<Item = &str> {
+        self.listing
             .lines()
             .skip(1)
             .filter(|line| !(self.marked && line.strip_prefix('\t') == Some(TABLE_MARKER)))
             .map(str::trim)
-            .filter(|line| !line.is_empty());
+            .filter(|line| !line.is_empty())
+    }
+
+    fn matches_policy(&self, rules: &str) -> bool {
+        let expected = policy_body(rules);
+        let mut actual = self.body();
         for line in expected {
             if !actual.next().is_some_and(|live| same_rule(line, live)) {
                 return false;
@@ -198,6 +137,15 @@ impl LiveTable {
         }
         actual.next().is_none()
     }
+}
+
+fn policy_body(rules: &str) -> impl Iterator<Item = &str> {
+    // The compiler emits the table header and ownership marker before the chain definitions.
+    rules
+        .lines()
+        .skip(2)
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
 }
 
 fn same_rule(expected: &str, live: &str) -> bool {

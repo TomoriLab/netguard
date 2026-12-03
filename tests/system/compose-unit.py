@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 """Validate the system unit without installing a persistent service."""
+from contextlib import ExitStack
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -12,7 +14,11 @@ def run(*args, check=True):
 
 def main():
     root = Path(__file__).resolve().parents[2]
-    here = root / "deploy/systemd/compose"
+    source = root / "deploy/systemd/compose/netguard-compose@.service"
+    vendor = Path("/usr/lib/systemd/system") / source.name
+    netguard = root / "bin/netguard"
+    if not netguard.is_file():
+        raise SystemExit("Build the demo release with scripts/build-demo.sh before running this trial")
     if os.geteuid() != 0:
         raise SystemExit("Root is required for the disposable system service trial")
     runtime = Path("/run")
@@ -21,8 +27,19 @@ def main():
     run(*ctl, "is-active", "--quiet", "docker.service")
     unit_dir = runtime / "systemd/system"
     unit_dir.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="netguard-trial-", dir=runtime) as temp:
-        fixture = Path(temp)
+    with ExitStack() as cleanup:
+        fixture = Path(cleanup.enter_context(tempfile.TemporaryDirectory(prefix="netguard-trial-", dir=runtime)))
+        cleanup.callback(run, *ctl, "daemon-reload")
+        # A clean CI runner has no package. Use the exact vendor template that the CLI controls.
+        try:
+            installed = vendor.open("xb")
+        except FileExistsError:
+            if vendor.read_bytes() != source.read_bytes():
+                raise SystemExit(f"Existing {vendor} differs from the template under test")
+        else:
+            cleanup.callback(vendor.unlink)
+            with installed:
+                installed.write(source.read_bytes())
         name = fixture.name
         release = fixture / "Release With Spaces"
         release.mkdir()
@@ -30,18 +47,30 @@ def main():
             (release / filename).write_bytes((root / filename).read_bytes())
         project = f"netguard-{name}"
         unit = f"netguard-compose@{name}.service"
-        path = unit_dir / unit
         policy = fixture / "client.policy"
         policy.write_bytes((root / "demo/client.policy").read_bytes())
         compose = [*docker, "compose", "-p", project, "-f", str(release / "compose.yaml"),
                    "-f", str(release / "compose.release.yaml")]
-        lines = (here / "netguard-compose@.service").read_text().splitlines()
-        lines = [line for line in lines if not line.startswith("EnvironmentFile=")]
-        with path.open("x") as trial:
-            trial.write("\n".join(lines) + f'\n[Service]\nEnvironment="NETGUARD_PROJECT_DIR={release}" "NETGUARD_POLICY_DIR={fixture}"\n')
+        drop_in = unit_dir / (unit + ".d")
+        drop_in.mkdir()
+        cleanup.callback(drop_in.rmdir)
+        config = drop_in / "test.conf"
+        cleanup.callback(config.unlink, missing_ok=True)
+        config.write_text(
+            f'[Service]\nEnvironmentFile=\nEnvironment="NETGUARD_PROJECT_DIR={release}" '
+            f'"NETGUARD_POLICY_DIR={fixture}"\n'
+        )
+        run(*ctl, "daemon-reload")
+        fragment = run(*ctl, "show", unit, "-p", "FragmentPath", "--value").stdout.strip()
+        if not fragment or not vendor.samefile(fragment):
+            raise SystemExit(f"{unit} resolves to an unexpected fragment: {fragment}")
+        run("systemd-analyze", "verify", str(vendor))
+
+        def service(action, *args, check=True):
+            return run(netguard, "service", action, "compose", name, *args, check=check)
 
         def ids():
-            return tuple(run(*compose, "ps", "-q", service).stdout.strip() for service in ("app", "guard"))
+            return tuple(run(*compose, "ps", "-q", role).stdout.strip() for role in ("app", "guard"))
 
         def verify_ports():
             run(*compose, "exec", "-T", "guard", "netguard", "status", "/etc/netguard/client.policy")
@@ -59,13 +88,12 @@ def main():
             assert not run(*docker, "network", "ls", "-q", "--filter", label).stdout.strip()
 
         try:
-            run(*ctl, "daemon-reload")
-            run("systemd-analyze", "verify", str(path))
-            start = run(*ctl, "start", unit, check=False)
+            start = service("start", check=False)
             if start.returncode:
                 journal = run("journalctl", "-b", "-u", unit, "-n", "100", "--no-pager").stdout
                 raise AssertionError(f"{unit} failed to start:\n{journal}")
-            assert run(*ctl, "show", "-p", "SubState", "--value", unit).stdout.strip() == "exited"
+            state = json.loads(service("status", "--json").stdout)
+            assert (state["unit"], state["active"], state["sub"]) == (unit, "active", "exited"), state
             verify_ports()
             print("PASS startup and both HTTP probes", flush=True)
             app, guard = ids()
@@ -73,26 +101,24 @@ def main():
             assert run(*docker, "inspect", "-f", "{{.State.Running}}", app).stdout.strip() == "false"
             run(*ctl, "is-active", "--quiet", unit)
             print("OBSERVED active system unit after app stopped", flush=True)
-            run(*ctl, "restart", unit)
+            service("restart")
             next_app, next_guard = ids()
             assert next_app and next_guard and next_app != app and next_guard != guard
             verify_ports()
             print("PASS coordinated restart and both HTTP probes", flush=True)
-            run(*ctl, "stop", unit)
+            service("stop")
             empty()
             print("PASS stop removed project containers and network", flush=True)
             policy.write_text("invalid policy\n")
-            assert run(*ctl, "start", unit, check=False).returncode
+            assert service("start", check=False).returncode
             assert run(*ctl, "show", "-p", "Result", "--value", unit).stdout.strip() == "exit-code"
-            journal = run("journalctl", "-u", unit, "-o", "cat", "--no-pager").stdout
+            journal = service("logs").stdout
             assert "dependency" in journal, journal
             empty()
             print("PASS invalid policy failed startup and cleaned up", flush=True)
         finally:
             run(*ctl, "stop", unit, check=False)
             run(*ctl, "reset-failed", unit, check=False)
-            path.unlink()
-            run(*ctl, "daemon-reload")
 
 
 if __name__ == "__main__":

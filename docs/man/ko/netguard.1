@@ -1,0 +1,239 @@
+.\" -*- coding: utf-8 -*-
+.\" SPDX-License-Identifier: GPL-2.0-only
+.TH NETGUARD 1 2026-12-04 "NetGuard 0.2.0" "NetGuard 매뉴얼"
+.SH 이름
+netguard \- 컨테이너 네트워크 정책 생성, 적용 및 점검
+.SH 개요
+.B netguard
+.I 명령
+.RI [ 인수 " ...]"
+.br
+.B netguard help
+.RI [ 주제 " ...]"
+.br
+.B netguard
+.RB [ \-h " | " \-\-help " | " \-\-version ]
+.SH 설명
+NetGuard는 컨테이너의 네트워크 네임스페이스에서 nftables로 수신·송신 정책을 집행한다.
+같은 네임스페이스를 공유하는 프로세스에는 같은 네트워크 규칙이 적용된다.
+정책은 파일 경로나 저장소의 이름으로 지정한다.
+예를 들어 \fB@api\fP는 기본 저장소의 \fI/etc/netguard/api.policy\fP를 가리킨다.
+.PP
+일반 사용자는 로컬 디렉터리에서 정책을 작성하고 오프라인으로 검증할 수 있다.
+시스템 저장소에 정책을 쓰려면 호스트 root 권한이 필요하다.
+커널 규칙을 조회하거나 집행하려면 호스트 root의 유효 UID 0과 전체 UID의 일대일 매핑,
+\fBCAP_NET_ADMIN\fP 권한이 필요하다.
+rootless Docker에서는 호스트의 가드가 워크로드의 네트워크 네임스페이스에서 정책을 집행한다.
+기본 차단 정책을 호스트 네임스페이스에 적용하면 호스트의 연결도 끊길 수 있다.
+.SH 명령
+.SS 정책 저장소
+.TP
+.BI "init [" 디렉터리 ]
+저장소에 기본 차단 정책 \fIstarter.policy\fP를 만든다. 기존 파일이 있으면 보존한다.
+.TP
+.B list \fR[\fB\-\-json\fR] [\fB\-\-\fR] [\fI디렉터리\fR]
+저장된 \fI.policy\fP 파일을 이름순으로 나열하고 각각의 검증 결과를 출력한다.
+디렉터리를 생략하고 기본 시스템 저장소를 조회하면 이전 버전의 \fIpolicies.d\fP 디렉터리도 확인한다.
+이름이 붙임표로 시작하는 디렉터리를 지정할 때는 그 앞에 \fB\-\-\fP를 넣는다.
+.TP
+.B list \fR{\fB\-\-apparmor\fR|\fB\-\-selinux\fR} [\fB\-\-json\fR] [\fI디렉터리\fR]
+AppArmor 프로파일 또는 SELinux CIL 모듈 파일을 나열한다.
+.TP
+.B validate \fI정책\fR [\fI정책\fR ...]
+하나 이상의 네트워크 정책 파일을 오프라인으로 검증한다.
+.TP
+.B render \fI정책
+빈 네트워크 네임스페이스에 테이블을 생성할 nftables 명령을 표준 출력으로 보낸다.
+.SS 정책 생성
+생성기는 기본적으로 표준 출력에 쓴다.
+\fB\-\-name\fP \fI이름\fP은 초기화한 저장소에 정책을 만들고
+\fB\-o\fP \fI파일\fP 또는 \fB\-\-output\fP \fI파일\fP은 지정한 경로에 새 파일을 만든다.
+출력 위치는 하나만 지정할 수 있다. 대상 파일이 이미 있으면 오류를 반환한다.
+.TP
+.B generate network \fR[\fI옵션\fR ...]
+수신·송신을 기본 차단하는 네트워크 정책을 만든다.
+\fB\-\-ingress\fP 또는 \fB\-\-egress\fP 뒤에 \fBtcp\fP 또는 \fBudp\fP,
+IPv4·IPv6 주소 또는 CIDR, 목적지 포트(1~65535)를 차례로 지정하면 허용 규칙을 추가한다.
+이 옵션은 반복할 수 있다. 수신 규칙은 출발지 주소를, 송신 규칙은 목적지 주소를 검사한다.
+\fB\-\-loopback\fP은 루프백 트래픽을,
+\fB\-\-neighbor\-discovery\fP는 IPv6 이웃 탐색을 양방향으로 허용한다.
+\fB\-\-no\-log\fP는 기본 차단 시 패킷을 기록하는 규칙을 생략한다.
+.TP
+.B generate apparmor guard \fI프로파일 배포디렉터리\fR [\fB\-\-policy\fR \fI절대경로\fR]
+.TQ
+.B generate apparmor echo \fI프로파일 배포디렉터리
+가드 또는 예제 서버용 프로파일을 생성한다. 배포 디렉터리는 절대 경로로 지정한다.
+\fBguard\fP에서는 가드가 읽을 정책 파일 경로를 지정할 수 있다.
+.TP
+.B generate apparmor app \fI프로파일 실행파일\fR [\fI옵션\fR ...]
+애플리케이션용 프로파일을 만든다. 실행 파일과 접근 대상 파일에는 절대 경로를 사용한다.
+\fB\-\-read\fP \fI파일\fP과 \fB\-\-write\fP \fI파일\fP은 반복할 수 있다.
+\fB\-\-tcp4\fP, \fB\-\-tcp6\fP, \fB\-\-udp4\fP, \fB\-\-udp6\fP는 해당 소켓 유형을 허용한다.
+.TP
+.B generate selinux guard
+SELinux 타입 \fBnetguard_guard_t\fP를 정의하는 CIL 모듈 소스를 출력한다.
+생성한 AppArmor 프로파일이나 SELinux 모듈은 관리자가 별도로 검토하고 로드한다.
+.SS 적용 중인 네트워크 정책
+다음 명령은 대상 네트워크 네임스페이스에서 실행한다.
+.TP
+.B doctor \fR[\fI정책\fR]
+실행 환경의 기능과 권한을 확인하고 커널이 규칙을 받아들이는지 시험한다.
+정책을 생략하면 내장된 기본 차단 정책으로 시험한다.
+.TP
+.B check \fI정책
+nftables 트랜잭션을 적용하기 전에 현재 커널에서 검증한다.
+.TP
+.B list \-\-live
+현재 네임스페이스의 \fBinet netguard\fP 테이블을 표시한다.
+이전 버전의 \fBinet netguard_lab\fP 테이블도 있으면 함께 표시한다.
+양쪽 모두 없으면 안내 문구를 출력하고 성공한다.
+.TP
+.B apply \fI정책
+관리 대상 테이블에 정책을 한 번 적용한다.
+기존 \fBinet netguard\fP 테이블에는 NetGuard 소유권 표식이 있어야 한다.
+일치하는 이전 버전 테이블은 자동 이전할 수 있다.
+.TP
+.B migrate \fI정책
+현재 정책과 일치하는 이전 버전 테이블을 하나의 트랜잭션으로 이전한다.
+먼저 기존 가드를 중지하고 다른 프로세스의 테이블 변경을 멈춘다.
+소유권 표식이 없는 초기 버전 테이블은 NetGuard 소유임을 확인한 뒤 이전한다.
+두 테이블이 모두 있으면 둘 다 지정한 정책과 일치해야 한다.
+이전 후에는 \fBstatus\fP로 현재 규칙을 확인한다.
+.TP
+.B status \fI정책
+현재 규칙이 정책 파일과 일치하는지 확인한다.
+.TP
+.B diff \fI정책
+현재 규칙과 정책 파일의 차이를 표시한다. \fB\-\fP는 현재 규칙, \fB+\fP는 파일이 요구하는 규칙이다.
+테이블이 없거나 이전 버전 테이블이 남았거나 소유권 표식이 없으면 그 사유를 표시한다.
+종료 코드로 차이와 비교 오류를 구분할 수 있다.
+.TP
+.B guard \fI정책
+정책을 적용하고 검증한 뒤 약 2초마다 파일과 실제 규칙을 확인하여 차이가 생기면 다시 적용한다.
+수정한 정책 파일이 유효하지 않으면 마지막으로 검증한 정책을 사용한다.
+systemd에는 최초 검증 후 \fBREADY=1\fP을 보낸다.
+.SS 로그와 보안 모듈
+.TP
+.B logs \fR[\fB\-\-direction\fR \fBin\fR|\fBout\fR] [\fB\-\-lines\fR \fI개수\fR] [\fB\-\-follow\fR]
+현재 부팅의 호스트 커널 버퍼에 남아 있는 NetGuard 패킷 차단 기록을 읽는다.
+호출자에게 커널 로그 읽기 권한이 필요하다. 기본값은 최근 50건이며 0~1000건을 지정할 수 있다.
+여러 워크로드의 기록이 함께 나타날 수 있다. 방향은 정책을 적용한 네임스페이스 기준이다. 새 차단 기록만 보려면 \fB\-\-lines 0 \-\-follow\fP를 사용한다.
+차단 기록을 남기려면 정책에 \fBinput log\-drops\fP 또는 \fBoutput log\-drops\fP를 지정한다.
+다른 네임스페이스의 차단 기록을 보려면
+호스트에서 \fBnet.netfilter.nf_log_all_netns\fP 설정을 확인한다.
+값 1은 호스트의 모든 네트워크 네임스페이스에 대한 패킷 로깅을 허용한다.
+.TP
+.B lsm\-status \fI프로파일
+현재 프로세스에 지정한 AppArmor 프로파일이 enforce 모드로 적용되었는지 확인한다.
+.TP
+.B lsm\-status \-\-selinux \fI타입
+SELinux 전역 모드가 enforcing이고 현재 프로세스 타입이 지정한 값과 일치하는지 확인한다.
+.SS systemd 서비스
+아래의 \fI종류\fP는 \fBnetns\fP 또는 \fBcompose\fP다.
+\fBnetns\fP는 이름 있는 네트워크 네임스페이스의 가드를,
+\fBcompose\fP는 호스트의 rootful Docker Compose 프로젝트를 관리한다.
+.TP
+.B service list \fR[\fB\-\-json\fR]
+로드됐거나 자동 시작이 설정된 NetGuard 인스턴스를 나열한다.
+.TP
+.B service check \fI종류 이름\fR [\fB\-\-json\fR]
+서비스를 시작하기 전에 패키지 유닛과 준비 조건을 검사한다.
+\fBnetns\fP는 정책과 네임스페이스를, \fBcompose\fP는 Docker와 프로젝트 파일을 검사한다.
+각 항목에 \fBpass\fP, \fBfail\fP 또는 \fBunknown\fP과 그 사유를 표시한다.
+.TP
+.B service status \fI종류 이름\fR [\fB\-\-json\fR]
+systemd의 유닛 상태와 자동 시작 여부를 표시한다. 컨테이너의 상태는 별도로 확인한다.
+.TP
+.B service logs \fI종류 이름\fR [\fB\-\-follow\fR]
+호출자의 권한으로 해당 유닛의 저널을 읽는다. \fB\-\-follow\fP는 새 기록을 계속 표시한다.
+.TP
+.B service \fR{\fBstart\fR|\fBstop\fR|\fBrestart\fR} \fI종류 이름
+호스트 root 권한으로 인스턴스를 시작하거나 중지하거나 재시작한다.
+가드를 중지하면 마지막 규칙은 네임스페이스에 남는다.
+Compose 인스턴스를 중지하면 프로젝트가 내려간다.
+.TP
+.B service \fR{\fBenable\fR|\fBdisable\fR} \fI종류 이름\fR [\fB\-\-now\fR]
+호스트 root 권한으로 부팅 시 자동 시작 여부를 설정한다.
+\fB\-\-now\fP를 붙이면 이어서 서비스를 시작하거나 중지한다.
+두 번째 작업에 실패해도 첫 번째 설정은 이미 반영될 수 있다.
+.SS 도움말
+.TP
+.B help \fR[\fI명령\fR [\fI하위명령\fR]]
+명령 목록이나 지정한 명령의 사용법을 출력한다.
+\fBnetguard \-\-help\fP와 \fBnetguard \-h\fP는 명령 목록을,
+\fBnetguard \-\-version\fP은 제품 버전을 출력한다.
+.SH "환경 변수"
+.TP
+.B NETGUARD_POLICY_DIR
+네트워크 정책과 보안 모듈 프로파일을 저장할 디렉터리. 기본값은 \fI/etc/netguard\fP다.
+.TP
+.B NETGUARD_NFT
+\fBnft\fP 실행 파일의 절대 경로. 실행 파일은 신뢰할 수 있는 ELF 파일이어야 하며
+파일과 상위 디렉터리는 root 소유이고 그룹이나 다른 사용자가 쓸 수 없어야 한다.
+.TP
+.B NETGUARD_REQUIRE_TRUSTED_POLICY
+\fB1\fP이면 \fBcheck\fP, \fBapply\fP, \fBmigrate\fP, \fBstatus\fP, \fBdiff\fP, \fBguard\fP에서
+명시적 경로로 지정한 정책에도 소유권·쓰기 권한·심볼릭 링크 검사를 적용한다.
+기본값은 \fB0\fP이다. 이름으로 지정한 정책은 항상 검사한다.
+.TP
+.B NETGUARD_REQUIRE_APPARMOR
+실시간 정책 작업에 필요한 AppArmor 프로파일 이름. 현재 프로세스에 해당 프로파일이 enforce 모드로 적용돼 있어야 한다.
+.TP
+.B NETGUARD_REQUIRE_SELINUX_TYPE
+실시간 정책 작업에 필요한 SELinux 프로세스 타입. 전역 enforcing 모드에서 타입이 일치해야 한다.
+.TP
+.B NOTIFY_SOCKET
+systemd가 가드의 준비 알림을 받을 소켓 주소.
+.SH 파일
+.TP
+.I /etc/netguard/
+기본 시스템 정책 저장소. 네트워크 정책은 \fI.policy\fP, AppArmor 프로파일은 \fI.apparmor\fP,
+SELinux CIL 모듈은 \fI.cil\fP 확장자를 사용한다.
+.TP
+.I /run/netns/이름
+\fBnetguard@.service\fP가 사용할 워크로드 네트워크 네임스페이스의 마운트 지점.
+이 서비스는 \fI/etc/netguard/이름.policy\fP를 적용한다.
+.TP
+.I /etc/netguard/instances/이름.env
+\fBnetguard\-compose@.service\fP의 인스턴스별 환경 설정.
+\fBNETGUARD_PROJECT_DIR\fP로 배포 디렉터리를 지정할 수 있다. 기본값은 \fI/opt/netguard\fP다.
+.TP
+.I /dev/kmsg
+\fBlogs\fP가 패킷 차단 기록을 읽는 커널 장치.
+.SH "종료 상태"
+일반 명령은 성공하면 0, 실패하면 1을 반환한다.
+\fBstatus\fP는 테이블이 없거나 규칙이 다르면 1을 반환한다.
+\fBservice check\fP는 모든 항목이 \fBpass\fP일 때 0을 반환한다.
+\fBdiff\fP의 종료 코드는 다음과 같다.
+.TP
+.B 0
+현재 규칙과 정책이 일치한다.
+.TP
+.B 1
+규칙이 다르거나 관리 대상 테이블 상태에 차이가 있다.
+.TP
+.B 2
+권한 부족, 정책 파일 오류 또는 nftables 오류 등으로 비교할 수 없다.
+.SH 예제
+일반 사용자 권한으로 로컬 정책을 만들고 규칙을 미리 본다.
+.PP
+.nf
+netguard init ./policies
+netguard generate network \-\-egress tcp 192.0.2.8 443 \-o ./policies/api.policy
+netguard validate ./policies/api.policy
+netguard render ./policies/api.policy
+.fi
+.PP
+저장소의 \fB@api\fP 정책을 \fBapi\fP 네임스페이스의 실제 규칙과 비교한다.
+호스트에서 최근 송신 차단 기록을 읽고 Compose 인스턴스의 준비 상태를 확인한다.
+.PP
+.nf
+sudo ip netns exec api netguard diff @api
+sudo netguard logs \-\-direction out \-\-lines 20
+netguard service check compose demo \-\-json
+.fi
+.SH "관련 문서"
+.BR ip\-netns (8),
+.BR journalctl (1),
+.BR nft (8),
+.BR systemctl (1)

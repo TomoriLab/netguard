@@ -1,6 +1,7 @@
-use super::inventory::{Options, quoted};
+use super::inventory::Options;
 use super::policy_dir;
 use crate::Result;
+use crate::output::quoted;
 use std::fs;
 use std::path::Path;
 

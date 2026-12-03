@@ -1,0 +1,330 @@
+.\" SPDX-License-Identifier: GPL-2.0-only
+.TH NETGUARD 1 "2026-12-04" "NetGuard 0.2.0" "User Commands"
+.SH NAME
+netguard \- enforce container network policy with nftables
+.SH SYNOPSIS
+.B netguard
+.I command
+.RI [ argument " ...]"
+.br
+.B netguard help
+.RI [ topic " ...]"
+.br
+.B netguard
+.RB [ \-h " | " \-\-help " | " \-\-version ]
+.SH DESCRIPTION
+.B netguard
+manages ingress and egress rules in a Linux network namespace.
+All processes sharing the namespace share its rules.
+A policy argument can be a file path or
+.BI @ name
+to select
+.IB name .policy
+in the policy store.
+.PP
+Live nftables commands act in the caller's network namespace.
+Run them as host root with
+.B CAP_NET_ADMIN
+in the workload's namespace.
+Applying a default-drop policy in the host namespace can interrupt host traffic.
+For a rootless Docker workload, run the guard as host root in the workload's
+network namespace.
+Local policy drafting and offline validation are available to ordinary users.
+.PP
+Run
+.B netguard help
+for the command list or
+.B netguard help generate network
+for help on a particular command.
+.B \-h
+and
+.B \-\-help
+also display help.
+.B \-\-version
+prints the program version.
+.SH COMMANDS
+.SS Policy store
+.TP
+.BI "init [" directory ]
+Create the directory and its default-deny
+.B starter.policy
+or verify the existing file.
+The default directory is the policy store.
+.TP
+.BR list " [" \-\-json "] [" \-\- "] [" \fIdirectory\fP ]
+List network policies in name order with their validation results.
+The default store also lists policies in its legacy
+.B policies.d
+directory.
+Use
+.B \-\-
+before a directory name beginning with a dash.
+.TP
+.BR "list \-\-apparmor" " | " "list \-\-selinux"
+List stored AppArmor profile files or SELinux CIL modules.
+Both forms accept
+.B \-\-json
+and an optional directory.
+.TP
+.BI "validate " policy " [" policy " ...]"
+Check policy syntax offline and report errors for each file.
+.TP
+.BI "render " policy
+Print the nftables transaction that creates a new NetGuard table.
+.SS Generators
+Each generator writes to standard output by default.
+Use
+.BI \-\-name " name"
+to create a named file in the policy store or
+.BI \-o " file"
+.RB ( \-\-output " " \fIfile\fP )
+to create a file at an explicit path.
+An existing destination causes an error.
+.TP
+.B generate network
+Generate a policy that drops unmatched packets in both directions.
+Add a rule for each
+.BI \-\-ingress " protocol address port"
+or
+.BI \-\-egress " protocol address port" .
+The protocol is
+.B tcp
+or
+.BR udp .
+Supply an IPv4 or IPv6 peer address or network prefix and a destination port
+from 1 to 65535.
+Ingress matches the source address and egress matches the destination address.
+Use
+.B \-\-loopback
+to allow loopback traffic,
+.B \-\-neighbor\-discovery
+to allow IPv6 neighbor discovery and
+.B \-\-no\-log
+to omit default-drop logging.
+.TP
+.BI "generate apparmor guard " profile " " deployment-directory
+Generate an AppArmor guard profile.
+Use
+.BI \-\-policy " absolute-path"
+when the guard reads its policy from a different location.
+.TP
+.BI "generate apparmor echo " profile " " deployment-directory
+Generate an AppArmor profile for the example server.
+.TP
+.BI "generate apparmor app " profile " " executable
+Generate an AppArmor application profile.
+Add file permissions with repeatable
+.BI \-\-read " file"
+and
+.BI \-\-write " file"
+options.
+Use
+.BR \-\-tcp4 ,
+.BR \-\-tcp6 ,
+.B \-\-udp4
+or
+.B \-\-udp6
+to permit the corresponding socket family and type.
+Use absolute literal paths for AppArmor generator arguments.
+.TP
+.B generate selinux guard
+Generate the SELinux CIL module source for the
+.B netguard_guard_t
+guard domain.
+.SS Live policy
+.TP
+.BI "doctor [" policy ]
+Report local prerequisites and run an nftables dry run with the supplied
+policy or a built-in default-drop policy.
+.TP
+.BI "check " policy
+Ask the kernel to validate the transaction without installing it.
+.TP
+.BI "apply " policy
+Install or replace the managed
+.B inet netguard
+table in one transaction.
+An existing table of this name must carry the NetGuard ownership marker.
+.TP
+.BI "guard " policy
+Apply and verify the policy, then reconcile it every two seconds.
+An invalid update to the policy file leaves the last valid policy in effect.
+.TP
+.BI "migrate " policy
+Move matching rules from the legacy
+.B inet netguard_lab
+table or adopt matching rules in an unmarked NetGuard table.
+Stop the old guard and other writers first.
+For an unmarked table, confirm its ownership before migrating.
+If both tables exist, each must match the supplied policy.
+After migration, verify the live rules with
+.BR status .
+.TP
+.B list \-\-live
+Show the current and legacy NetGuard tables that exist in this namespace.
+If both are absent, report an empty result and exit successfully.
+.TP
+.BI "status " policy
+Check whether the managed table matches the policy.
+.TP
+.BI "diff " policy
+Show differing live rules with a leading minus sign and desired rules
+with a leading plus sign.
+The output also identifies a missing table, a legacy table or a missing
+ownership marker.
+See EXIT STATUS for the comparison result.
+.SS Logs and security modules
+.TP
+.BR logs " [" \-\-direction " " \fBin\fP|\fBout\fP "] [" \-\-lines " " \fIcount\fP "] [" \-\-follow ]
+Read NetGuard packet drops retained in the kernel ring buffer for this boot.
+The default is the last 50 matching records.
+The count can range from 0 to 1000.
+Use
+.B \-\-lines 0 \-\-follow
+to watch only new drops.
+Direction is relative to the protected namespace.
+Reading requires access to the host kernel log.
+Packets from different workloads can appear together.
+The policy must enable drop logging for the direction of interest.
+Logging from other network namespaces also depends on the host's
+.B net.netfilter.nf_log_all_netns
+setting.
+.TP
+.BI "lsm\-status " profile
+Check that the current process runs under the named AppArmor profile in
+enforce mode.
+.TP
+.BI "lsm\-status \-\-selinux " type
+Check that SELinux is globally enforcing and that the current process has
+the named SELinux type.
+.SS systemd services
+Use
+.B netns
+as the service type for a named network namespace or
+.B compose
+for a rootful Docker Compose project.
+The commands address instances of the packaged templates in the local
+system manager.
+.TP
+.BR "service list" " [" \-\-json ]
+List loaded and enabled NetGuard instances.
+.TP
+.BI "service check " "type name" " \fR[\fB\-\-json\fR]"
+Inspect the unit and its startup prerequisites.
+Each check reports
+.BR pass ,
+.B fail
+or
+.BR unknown .
+For Compose, this inspects files, executables and the local socket.
+Verify container health after startup.
+.TP
+.BI "service status " "type name" " \fR[\fB\-\-json\fR]"
+Show systemd unit state and boot enablement.
+.TP
+.BI "service logs " "type name" " \fR[\fB\-\-follow\fR]"
+Show the unit journal with the caller's journal permissions.
+Use the top-level
+.B logs
+command for packet drops.
+.TP
+.BI "service start|stop|restart " "type name"
+Start, stop or restart the instance as host root.
+Stopping a namespace guard leaves its installed rules in place.
+Stopping a Compose instance takes the project down.
+.TP
+.BI "service enable|disable " "type name" " \fR[\fB\-\-now\fR]"
+Change boot enablement as host root.
+Add
+.B \-\-now
+to start or stop the instance as well.
+If that second operation fails, inspect both states with
+.BR "service status" .
+.SH ENVIRONMENT
+.TP
+.B NETGUARD_POLICY_DIR
+Policy store directory. Defaults to
+.BR /etc/netguard .
+.TP
+.B NETGUARD_NFT
+Absolute path to a trusted nftables ELF executable.
+The executable and its parent directories must be root-owned and must
+deny write access to group and others.
+.TP
+.B NETGUARD_REQUIRE_TRUSTED_POLICY
+Set to 1 to require root-owned regular files and trusted parent directories
+for explicit policy paths passed to check, apply, migrate, status, diff or
+guard. The default is 0.
+Named policies always receive these checks for those commands.
+.TP
+.B NETGUARD_REQUIRE_APPARMOR
+Require the specified enforcing AppArmor profile for live nftables operations.
+.TP
+.B NETGUARD_REQUIRE_SELINUX_TYPE
+Require global SELinux enforcing mode and the specified process type for
+live nftables operations.
+.TP
+.B NOTIFY_SOCKET
+Socket used by the guard to notify systemd after verifying its initial policy.
+.SH FILES
+.TP
+.B /etc/netguard/
+Default system store for network policies
+.RB ( .policy ),
+AppArmor profiles
+.RB ( .apparmor )
+and SELinux modules
+.RB ( .cil ).
+.TP
+.BI /run/netns/ name
+Network namespace mount used by
+.BI netguard@ name .service
+with the policy
+.BI /etc/netguard/ name .policy .
+.TP
+.BI /etc/netguard/instances/ name .env
+Per-instance environment file for
+.BI netguard\-compose@ name .service .
+Set
+.B NETGUARD_PROJECT_DIR
+here to override the default Compose project directory,
+.BR /opt/netguard .
+.TP
+.B /dev/kmsg
+Kernel log device read by
+.BR logs .
+.SH EXIT STATUS
+Most commands exit with 0 on success and 1 on error.
+.B service check
+returns 1 when any prerequisite fails or remains unknown.
+.B diff
+returns 0 for a match, 1 for an observed difference and 2 if comparison fails.
+.SH EXAMPLES
+Create, validate and preview an outbound HTTPS policy in a local directory.
+.PP
+.nf
+netguard init ./policies
+netguard generate network \-\-egress tcp 192.0.2.8 443 \-o ./policies/api.policy
+netguard validate ./policies/api.policy
+netguard render ./policies/api.policy
+.fi
+.PP
+Compare a deployed policy inside the existing named namespace
+.BR api .
+.PP
+.nf
+sudo ip netns exec api netguard diff @api
+.fi
+.PP
+Read the last 20 outbound drops and check the Compose deployment named
+.BR demo .
+.PP
+.nf
+sudo netguard logs \-\-direction out \-\-lines 20
+netguard service check compose demo \-\-json
+.fi
+.SH SEE ALSO
+.BR ip\-netns (8),
+.BR journalctl (1),
+.BR nft (8),
+.BR systemctl (1)

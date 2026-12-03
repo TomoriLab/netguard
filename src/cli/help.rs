@@ -10,6 +10,8 @@ Create and inspect
   generate network|apparmor|selinux ...   Save with --name NAME, or use -o for a draft
   render POLICY                           Preview a new nftables table
   list [--json] [DIR]                     Read a network policy directory
+  service ...                             Manage NetGuard systemd instances
+  logs [--direction in|out]               Read kernel packet drop records
   list --apparmor [--json] [DIR]          List stored AppArmor profiles
   list --selinux [--json] [DIR]           List stored SELinux CIL modules
   lsm-status --selinux TYPE               Check global enforcing mode and current process type
@@ -21,15 +23,19 @@ Operate in the target network namespace (host root)
   apply POLICY                            Replace the active NetGuard table once
   migrate POLICY                          Migrate matching rules from an older NetGuard version
   status POLICY                           Compare the file to the live rules
+  diff POLICY                             Show which live and desired rules differ
   list --live                             Show the NetGuard table, if present
   guard POLICY                            Apply and continuously reconcile
 
 Use @NAME to reference a network policy from the store. For local drafts, use netguard init ./policies.
-Run 'netguard help COMMAND' for usage. In the release directory, 'sudo ./demo.sh'
-tests allowed and blocked connections with a temporary Docker project.";
+Run 'netguard help COMMAND' for usage or 'man netguard' for the command reference.
+In the release directory, 'sudo ./demo.sh' tests allowed and blocked connections with a temporary Docker project.";
 
 fn command_help(name: &str) -> Result<&'static str> {
     Ok(match name {
+        "service" => {
+            "service ACTION [ARGS]\nManage packaged NetGuard services with the local system manager.\nservice list [--json]\nservice check netns|compose NAME [--json]\nservice status netns|compose NAME [--json]\nservice logs netns|compose NAME [--follow]\nservice start|stop|restart netns|compose NAME\nservice enable|disable netns|compose NAME [--now]\nChanges require host root. See 'netguard help service ACTION' for details."
+        }
         "init" => {
             "init [DIR]\nCreate a default-deny starter policy. DIR defaults to /etc/netguard (or NETGUARD_POLICY_DIR). For a local draft, use init ./policies. Existing policies are preserved."
         }
@@ -42,6 +48,12 @@ fn command_help(name: &str) -> Result<&'static str> {
         }
         "render" => {
             "render POLICY\nPrint a create-only nftables transaction for a fresh network namespace. Use apply or guard to update a live policy."
+        }
+        "diff" => {
+            "diff POLICY\nCompare live nftables rules with the desired policy in the current network namespace. Run as host root. Lines starting with '-' show live rules. Lines starting with '+' show desired rules. Exit codes: 0 in sync, 1 differences, 2 comparison error."
+        }
+        "logs" => {
+            "logs [--direction in|out] [--lines N] [--follow]\nRead NetGuard packet drops from the host kernel log for the current boot. Show the last 50 matches by default. Use --lines 0 --follow for new drops only. The direction is relative to the protected network namespace. Use 'service logs' for a unit's journal."
         }
         "doctor" => {
             "doctor [POLICY]\nPrint local capabilities and test whether the target kernel accepts the rules. Run as host root in the target network namespace."
@@ -73,10 +85,42 @@ fn command_help(name: &str) -> Result<&'static str> {
     })
 }
 
+fn service_help(verb: &str) -> Result<&'static str> {
+    Ok(match verb {
+        "check" => {
+            "service check netns|compose NAME [--json]\nInspect the packaged unit and its startup prerequisites before starting an instance."
+        }
+        "list" => "service list [--json]\nList loaded and enabled NetGuard instances.",
+        "status" => {
+            "service status netns|compose NAME [--json]\nShow unit state, boot enablement and unit file. Compose container health is checked separately."
+        }
+        "logs" => {
+            "service logs netns|compose NAME [--follow]\nRead the service journal with your current permissions. Packet drops appear in the host kernel log."
+        }
+        "start" => {
+            "service start netns|compose NAME\nStart one configured instance and wait for the systemd job to finish."
+        }
+        "stop" => {
+            "service stop netns|compose NAME\nStopping a namespace guard leaves the last nftables rules in place. Stopping a Compose instance takes the project down."
+        }
+        "restart" => {
+            "service restart netns|compose NAME\nRestart the guard in its namespace or recreate the Compose project. Recreating the project interrupts its workloads."
+        }
+        "enable" => {
+            "service enable netns|compose NAME [--now]\nEnable startup at boot. Add --now to also start the instance."
+        }
+        "disable" => {
+            "service disable netns|compose NAME [--now]\nDisable startup at boot. Add --now to also stop the instance."
+        }
+        _ => return Err("unknown service action. See 'netguard help service'.".into()),
+    })
+}
+
 pub fn show(path: &[String]) -> Result<()> {
     let text = match path {
         [] => format!("{TAGLINE}\n\n{OVERVIEW}"),
         [name] => format!("Usage: netguard {}", command_help(name)?),
+        [cmd, verb] if cmd == "service" => format!("Usage: netguard {}", service_help(verb)?),
         [cmd, opt] if cmd == "list" && opt == "--apparmor" => "Usage: netguard list --apparmor [--json] [DIR]\nShow stored AppArmor profiles. Use lsm-status PROFILE to check the current process label.".into(),
         [cmd, opt] if cmd == "list" && opt == "--selinux" => "Usage: netguard list --selinux [--json] [DIR]\nList SELinux CIL files on disk.".into(),
         [cmd, opt] if cmd == "lsm-status" && opt == "--selinux" => "Usage: netguard lsm-status --selinux TYPE\nRequire global SELinux enforcing mode and the current process type.".into(),

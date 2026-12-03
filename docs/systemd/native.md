@@ -11,20 +11,21 @@ To try the template on a systemd host with iproute2, choose an unused policy and
 ```sh
 sudo ip netns add ngdemo
 sudo netguard generate network --loopback --name ngdemo
-sudo systemctl start netguard@ngdemo.service
+sudo netguard service start netns ngdemo
 sudo ip netns exec ngdemo netguard status @ngdemo
-sudo journalctl -u netguard@ngdemo.service -n 20 --no-pager
+netguard service status netns ngdemo
+sudo netguard service logs netns ngdemo
 ```
 
 Stopping the service stops reconciliation. The installed rules remain in the namespace until the namespace is destroyed or its rules are changed. After verification, clean up the example with the following commands.
 
 ```sh
-sudo systemctl stop netguard@ngdemo.service
+sudo netguard service stop netns ngdemo
 sudo ip netns delete ngdemo
 sudo rm -- /etc/netguard/ngdemo.policy
 ```
 
-For boot-time enforcement, arrange for the namespace provisioning service to recreate the handle before the guard starts. Add dependencies on that service with `Requires=` and `After=` in an instance drop-in, then enable the instance with `sudo systemctl enable netguard@api.service`. After a package upgrade, restart configured guards to use the new executable and verify each policy in its namespace. Before uninstalling, disable and stop enabled instances with `sudo systemctl disable --now netguard@api.service`.
+For boot-time enforcement, arrange for the namespace provisioning service to recreate the handle before the guard starts. Add dependencies on that service with `Requires=` and `After=` in an instance drop-in, then enable the instance with `sudo netguard service enable netns api`. After a package upgrade, restart configured guards to use the new executable and verify each policy in its namespace. Before uninstalling, disable and stop enabled instances with `sudo netguard service disable netns api --now`.
 
 ## Native guard and application example
 

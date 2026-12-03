@@ -17,14 +17,41 @@ NetGuard는 네트워크 정책으로 컨테이너에 들어오고 나가는 트
 
 패키지 관리자가 `/usr/bin/netguard`와 의존 패키지인 nftables를 설치한다. 설치한 버전은 `/usr/bin/netguard --version`으로 확인한다. root 소유의 정책 디렉터리는 `/etc/netguard`다. 첫 정책은 `sudo netguard init`으로 만들고 대상 네트워크 네임스페이스에서 가드를 시작해 적용한다. 예제 정책은 `/usr/share/doc/netguard/examples/`에 있다. DEB의 저작권 파일은 `/usr/share/doc/netguard/copyright`에 있고 추가 고지는 `/usr/share/netguard/licenses/`에 있다. RPM의 고지는 `/usr/share/licenses/netguard/`에 있다.
 
-### systemd 인스턴스 시작
+DEB와 RPM에는 **netguard(1)** 명령 매뉴얼이 들어 있다. `man netguard`로 열면 시스템 언어 설정에 따라 표시된다. UTF-8 셸에서는 한국어 로케일이 설치되어 있지 않아도 `LANGUAGE=ko man netguard`로 한국어판을 열 수 있다. 소스 디렉터리에서는 `man -l docs/man/ko/netguard.1`로 한국어판을, `man -l docs/man/netguard.1`로 영어판을 읽을 수 있다. 이 명령에는 `man-db` 뷰어가 필요하다.
 
-DEB와 RPM은 시스템 유닛 템플릿 두 개를 설치한다. 필요한 인스턴스는 관리자가 직접 시작한다.
+최소 설치 이미지에서는 패키지 관리자가 매뉴얼이나 번역을 생략할 수 있다. 페이지를 찾지 못하면 이미지의 문서 설치 설정에서 `/usr/share/man`을 허용한 뒤 NetGuard를 다시 설치한다. RPM에서는 `rpm --eval '%{_install_langs}'`로 설치 언어 설정을 확인한다. 한국어판을 설치하려면 허용 언어에 `ko`가 포함되어야 한다.
 
-| 인스턴스 | 준비할 항목 |
-| --- | --- |
-| [`netguard@NAME.service`](systemd/native.ko.md) | `/run/netns/NAME`에 고정한 워크로드 네트워크 네임스페이스와 root 소유 정책 `/etc/netguard/NAME.policy`. |
-| [`netguard-compose@NAME.service`](systemd/compose.ko.md) | Compose 플러그인이 있는 rootful Docker, 배포용 Compose 파일, 로컬 데몬에 적재한 이미지. 인스턴스별 설정은 `/etc/netguard/instances/NAME.env`에 둔다. |
+### systemd 서비스 관리
+
+DEB와 RPM은 아래 systemd 유닛 템플릿을 설치한다. 서비스 유형과 인스턴스 이름을 함께 지정한다.
+
+| 유형 | 인스턴스 | 준비할 항목 |
+| --- | --- | --- |
+| `netns` | [`netguard@NAME.service`](systemd/native.ko.md) | `/run/netns/NAME`에 고정한 워크로드 네트워크 네임스페이스와 root 소유 정책 `/etc/netguard/NAME.policy`. |
+| `compose` | [`netguard-compose@NAME.service`](systemd/compose.ko.md) | Compose 플러그인이 있는 rootful Docker, 배포용 Compose 파일, 로컬 데몬에 적재한 이미지. 인스턴스별 설정은 `/etc/netguard/instances/NAME.env`에 둔다. |
+
+`netguard service list`는 systemd가 로드했거나 부팅 시 자동 시작하도록 설정된 인스턴스를 표시한다. `status`는 한 인스턴스의 systemd 상태와 자동 시작 여부를 보여준다. 두 명령 모두 `--json`을 지원한다. `logs`는 호출자의 저널 읽기 권한으로 해당 서비스의 기록을 조회한다. 새 메시지를 계속 보려면 `--follow`를 붙인다. 차단된 패킷은 [커널 로그](#차단-패킷의-커널-로그)에서 확인한다.
+
+```sh
+netguard service list --json
+netguard service check compose demo --json
+netguard service status compose demo
+netguard service logs compose demo --follow
+```
+
+서비스를 시작하기 전에는 `netguard service check`로 패키지 유닛과 준비 상태를 검사한다. `netns`에서는 정책 파일과 고정한 네트워크 네임스페이스를 확인한다. `compose`에서는 Docker 유닛과 CLI, 시스템 Compose 플러그인, 소켓, 프로젝트 파일을 확인한다. 인스턴스 환경 파일의 `NETGUARD_PROJECT_DIR`도 읽는다. 파일 읽기 권한이 root에만 있으면 `sudo`로 검사한다. JSON의 `checks`에는 항목별 결과와 사유가 들어 있다. `fail`은 확인한 문제를, `unknown`은 권한이나 사용자 정의 설정 때문에 확인할 수 없는 항목을 뜻한다. 모든 항목이 `pass`이면 종료 코드가 0이다. Compose 검사는 파일과 실행 파일, 로컬 소켓을 점검한다. 프로젝트를 시작할 때는 데몬 응답과 이미지 준비 여부, 컨테이너 상태를 확인한다.
+
+`netns` 인스턴스 이름은 정책 파일명에서 마지막 `.policy` 확장자를 뺀 이름이다. Compose 이름은 소문자 ASCII 영문자나 숫자로 시작하며 붙임표와 밑줄도 사용할 수 있다.
+
+호스트 root는 패키지 템플릿의 인스턴스에 `start`, `stop`, `restart`, `enable`, `disable`을 실행할 수 있다. `enable`과 `disable`은 부팅 시 자동 시작 여부를 설정한다. 지금 시작하거나 중지하려면 `--now`를 붙인다. 자동 시작 설정 후 기동에 실패하면 자동 시작 설정은 유지될 수 있다. `netguard service status`로 두 상태를 확인한다.
+
+```sh
+sudo netguard service enable netns api --now
+sudo netguard service restart compose demo
+sudo netguard service disable netns api --now
+```
+
+`netns` 가드를 중지하면 규칙 점검과 복구가 멈추고 현재 규칙은 네임스페이스에 남는다. `compose` 인스턴스를 중지하면 해당 Compose 프로젝트가 내려간다. rootless Docker 워크로드의 정책은 [호스트 root 가드](systemd/rootless-docker.ko.md)가 집행한다.
 
 ### 소스에서 빌드
 
@@ -70,7 +97,7 @@ sudo ./demo.sh
 Debian 구성 요소는 아래 명령으로 빌드한 이미지의 소스 패키지 이름과 버전을 확인한다. 같은 버전을 보관하는 Debian 소스 저장소를 활성화한 뒤 `apt-get source PACKAGE=VERSION`으로 필요한 버전을 받는다.
 
 ```sh
-docker run --rm --entrypoint dpkg-query netguard-local/netguard:0.1.0 \
+docker run --rm --entrypoint dpkg-query netguard-local/netguard:0.2.0 \
     -W -f='${source:Package}=${source:Version}\n' | sort -u
 ```
 
@@ -111,6 +138,7 @@ sudo netguard generate apparmor guard web-guard /opt/netguard/bin \
 | `migrate POLICY` | 기존 NetGuard 테이블의 규칙이 지정한 정책과 일치하면 새 버전으로 이전한다. |
 | `list --live` | 현재 네트워크 네임스페이스의 NetGuard 테이블을 출력한다. 테이블이 없으면 안내 문구를 출력하고 종료 코드 0을 반환한다. 컨테이너 정책을 확인하려면 가드의 네트워크 네임스페이스에서 실행한다. 저장된 정책 파일은 `netguard list`로 조회한다. |
 | `status POLICY` | 현재 적용된 규칙을 정책 파일과 비교한다. 테이블이 없거나 규칙이 다르면 0이 아닌 종료 코드를 반환한다. |
+| `diff POLICY` | 대상 네트워크 네임스페이스에서 호스트 root로 실행한다. 실제 규칙은 `-`, 파일이 요구하는 규칙은 `+`로 표시한다. 테이블 누락, 이전 버전의 테이블, 소유권 표식 누락도 구분한다. 종료 코드는 일치하면 0, 차이가 있으면 1, 권한 부족이나 입력 오류로 비교에 실패하면 2다. |
 | `guard POLICY` | 최초 적용·확인 후 systemd READY=1을 전송한다. 2초마다 정책 변경과 규칙 손실을 점검한다. 잘못된 파일 변경에는 마지막 정상 정책을 유지한다. |
 | `lsm-status PROFILE` | 현재 프로세스가 해당 AppArmor 프로파일의 enforce 모드인지 확인한다. |
 | `lsm-status --selinux TYPE` | 시스템이 enforcing 모드이며 현재 프로세스의 SELinux 타입이 기대값과 일치하는지 확인한다. |
@@ -148,7 +176,7 @@ rootless 컨테이너의 UID 0 또는 NET_ADMIN만으로는 NetGuard를 집행�
 rootful Docker 오프라인 데모는 내부 전용 브리지 `192.0.2.0/28`을 사용한다. 아래는 x86_64 예시다. AArch64에서 빌드한 이미지 묶음의 파일명은 `linux-arm64.tar.gz`로 끝난다.
 
 ```sh
-sudo docker --host unix:///run/docker.sock load -i dist/netguard-images-0.1.0-linux-amd64.tar.gz
+sudo docker --host unix:///run/docker.sock load -i dist/netguard-images-0.2.0-linux-amd64.tar.gz
 sudo docker --host unix:///run/docker.sock compose -p netguard-demo -f compose.yaml -f compose.release.yaml up --no-build --pull never --wait
 sudo docker --host unix:///run/docker.sock compose -p netguard-demo -f compose.yaml -f compose.release.yaml exec -T guard netguard list --live
 sudo docker --host unix:///run/docker.sock compose -p netguard-demo -f compose.yaml -f compose.release.yaml down
@@ -157,6 +185,13 @@ sudo docker --host unix:///run/docker.sock compose -p netguard-demo -f compose.y
 ## 차단 패킷의 커널 로그
 
 `input log-drops`와 `output log-drops`는 각 체인에서 기본 차단 정책까지 도달한 패킷을 커널 경고 수준으로 기록한다. 방향별 로그 한도는 분당 5건이며 초기 버스트는 10건이다. 로그 한도에 도달해도 패킷은 계속 차단된다.
+
+호스트에서 `netguard logs`를 실행하면 현재 부팅의 `/dev/kmsg` 버퍼에 남아 있는 NetGuard 차단 기록을 읽는다. 기본값은 최근 50건이며 `--lines`로 0~1000건을 지정할 수 있다. `in`과 `out`은 정책을 적용한 네트워크 네임스페이스 기준이다. 여러 컨테이너가 함께 기록될 수 있으므로 출발지·목적지 주소와 포트를 확인한다. 커널 로그 읽기 권한이 필요하다.
+
+```sh
+sudo netguard logs --direction out --lines 20
+sudo netguard logs --lines 0 --follow
+```
 
 컨테이너의 연결 시간이 초과됐는데 `dmesg`에 로그가 없다면 호스트의 초기 네트워크 네임스페이스에서 다음 값을 확인한다. Docker Engine을 WSL 2 배포판 안에서 실행한다면 해당 배포판의 호스트 셸에서 확인한다.
 

@@ -8,6 +8,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import time
 
 SYSCTL = Path("/proc/sys/net/netfilter/nf_log_all_netns")
 SCRIPT = Path(__file__).resolve()
@@ -56,11 +57,47 @@ def kernel_lines():
     return subprocess.check_output(["dmesg", "--color=never"], text=True).splitlines()
 
 
+def fixture_ports(binary):
+    return subprocess.check_output(["unshare", "--net", sys.executable, str(SCRIPT),
+                                    str(binary), "--fixture"], text=True, timeout=15).split()
+
+
+def read_packets(binary, direction, count):
+    return subprocess.check_output([binary, "logs", "--direction", direction, "--lines", str(count)],
+                                   text=True, timeout=10).splitlines()
+
+
+def verify_follow(binary):
+    # Wait for a retained record to reach stdout before sending the next fixture's packets.
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "follow.log"
+        with path.open("w") as output:
+            follower = subprocess.Popen([binary, "logs", "--direction", "out", "--lines", "1", "--follow"],
+                                        stdout=output)
+            def wait_for(predicate):
+                deadline = time.monotonic() + 5
+                while time.monotonic() < deadline:
+                    if follower.poll() is not None:
+                        raise RuntimeError(f"logs --follow exited with {follower.returncode}")
+                    if predicate(path.read_text().splitlines()):
+                        return
+                    time.sleep(.05)
+                raise RuntimeError("timed out waiting for logs --follow output")
+
+            try:
+                wait_for(bool)
+                sport, _, _, outgoing = fixture_ports(binary)
+                wait_for(lambda lines: any(f"SPT={sport} " in line and f"DPT={outgoing} " in line
+                                           for line in lines))
+                assert all("[NETGUARD DROP OUT] " in line for line in path.read_text().splitlines())
+            finally:
+                follower.terminate()
+                follower.wait(timeout=5)
+
+
 def trial(binary, enabled):
     before = collections.Counter(kernel_lines())
-    ports = subprocess.check_output(["unshare", "--net", sys.executable, str(SCRIPT),
-                                     str(binary), "--fixture"], text=True).split()
-    sport, allowed, incoming, outgoing = ports
+    sport, allowed, incoming, outgoing = fixture_ports(binary)
     after = collections.Counter(kernel_lines())
     records = [line for line in (after - before).elements()
                if "[NETGUARD DROP " in line and f"SPT={sport} " in line and "PROTO=UDP " in line]
@@ -72,8 +109,17 @@ def trial(binary, enabled):
         if (enabled and not 0 < len(matches) <= 10) or (not enabled and matches):
             raise RuntimeError(f"unexpected {direction} record count: {len(matches)}")
         print(f"nf_log_all_netns={int(enabled)} {direction}: {len(matches)} kernel records for 20 blocked datagrams")
+        cli_lines = read_packets(binary, direction.lower(), 1000)
+        assert all(f"[NETGUARD DROP {direction}] " in line for line in cli_lines)
+        cli_matches = [line for line in cli_lines if f"SPT={sport} " in line
+                       and f"DPT={port} " in line and "PROTO=UDP " in line]
+        if len(cli_matches) != len(matches):
+            raise RuntimeError(f"logs CLI returned {len(cli_matches)} {direction} records, dmesg found {len(matches)}")
         if matches:
+            assert len(read_packets(binary, direction.lower(), 1)) == 1
             print(matches[0])
+    if enabled:
+        verify_follow(binary)
 
 
 def main():

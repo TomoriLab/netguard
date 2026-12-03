@@ -58,6 +58,12 @@ fn guard(path: &str, mut last_good: String) -> Result<()> {
     }
 }
 
+pub(crate) fn diff(path: &str) -> Result<bool> {
+    authority::require_authority()?;
+    let rules = crate::policy_store::compile_runtime(path)?;
+    nft::report(&rules, path, &mut std::io::stdout().lock())
+}
+
 pub(crate) fn execute(action: &str, path: &str) -> Result<()> {
     authority::require_authority()?;
     let rules = crate::policy_store::compile_runtime(path)?;

@@ -60,6 +60,25 @@ if "$binary" status @dns; then
     echo 'status reported success for an inactive policy' >&2
     exit 1
 fi
+# diff returns 0 for a match, 1 for observed drift and 2 when comparison fails.
+check_diff() {
+    local expected=$1 policy=$2 status=0
+    nft --handle list ruleset > "$NETGUARD_POLICY_DIR/before.nft"
+    "$binary" diff "$policy" > "$NETGUARD_POLICY_DIR/live.out" 2> "$NETGUARD_POLICY_DIR/live.err" || status=$?
+    if [[ $status != "$expected" ]]; then
+        cat "$NETGUARD_POLICY_DIR/live.out" "$NETGUARD_POLICY_DIR/live.err" >&2
+        echo "diff $policy returned $status, expected $expected" >&2
+        exit 1
+    fi
+    nft --handle list ruleset | cmp - "$NETGUARD_POLICY_DIR/before.nft"
+}
+check_diff 1 @dns
+grep -F 'Missing live table inet netguard' "$NETGUARD_POLICY_DIR/live.out"
+grep -F '+ ip daddr 192.0.2.53/32 udp dport 53 accept' "$NETGUARD_POLICY_DIR/live.out"
+NETGUARD_NFT=/usr/bin/false check_diff 2 @dns
+grep -F 'nft list tables inet failed' "$NETGUARD_POLICY_DIR/live.err"
+check_diff 2 @missing
+test ! -s "$NETGUARD_POLICY_DIR/live.out"
 # 0.1.0-1 and the unmarked 0.1.0-2 preview generated this ruleset for @dns.
 install_released_dns_table() {
     nft -f - <<NFT
@@ -104,6 +123,8 @@ table inet netguard {
 }
 NFT
 expect_refusal_preserving_rules apply guard check migrate
+check_diff 1 @dns
+grep -F 'has no NetGuard ownership marker' "$NETGUARD_POLICY_DIR/live.out"
 if "$binary" render @dns | nft --file - 2> "$NETGUARD_POLICY_DIR/live.err"; then
     echo 'offline render replaced an existing table' >&2
     exit 1
@@ -112,6 +133,9 @@ nft --handle list ruleset | cmp - "$NETGUARD_POLICY_DIR/before.nft"
 install_released_dns_table netguard_lab
 expect_refusal_preserving_rules apply guard check migrate
 nft delete table inet netguard
+check_diff 1 @dns
+grep -F 'Legacy table inet netguard_lab is present' "$NETGUARD_POLICY_DIR/live.out"
+grep -F 'Missing live table inet netguard' "$NETGUARD_POLICY_DIR/live.out"
 
 # Additional rules in the old table may belong to the administrator.
 nft add chain inet netguard_lab administrator
@@ -132,6 +156,10 @@ done | sed 's/^table inet netguard_lab {/table inet netguard {/' > "$NETGUARD_PO
 for chain in input output; do
     nft list chain inet netguard "$chain"
 done | cmp - "$NETGUARD_POLICY_DIR/live.out"
+check_diff 0 @dns
+grep -F 'inet netguard matches @dns' "$NETGUARD_POLICY_DIR/live.out"
+check_diff 1 @starter
+grep -E -- '^- ip daddr 192[.]0[.]2[.]53(/32)? udp dport 53 accept$' "$NETGUARD_POLICY_DIR/live.out"
 if nft list table inet netguard_lab >/dev/null 2>&1; then
     echo 'migrate left the legacy table active' >&2
     exit 1
@@ -156,6 +184,9 @@ grep -F '192.0.2.53' "$NETGUARD_POLICY_DIR/live.out"
 
 # Both recognized tables can coexist if an older guard has restarted since migration.
 install_released_dns_table netguard_lab
+check_diff 1 @dns
+grep -F 'Legacy table inet netguard_lab is present' "$NETGUARD_POLICY_DIR/live.out"
+grep -F 'inet netguard matches @dns' "$NETGUARD_POLICY_DIR/live.out"
 "$binary" list --live > "$NETGUARD_POLICY_DIR/live.out" 2> "$NETGUARD_POLICY_DIR/live.err"
 grep -Fx 'table inet netguard {' "$NETGUARD_POLICY_DIR/live.out"
 grep -Fx 'table inet netguard_lab {' "$NETGUARD_POLICY_DIR/live.out"

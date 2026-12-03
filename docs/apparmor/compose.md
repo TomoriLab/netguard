@@ -11,7 +11,7 @@ Run the commands from the repository or unpacked release root. For a source chec
 ```bash
 sudo docker --host unix:///run/docker.sock info --format '{{json .SecurityOptions}}'
 sudo apparmor_parser --replace deploy/apparmor/compose/profiles
-sudo docker --host unix:///run/docker.sock load -i dist/netguard-images-0.1.0-linux-amd64.tar.gz
+sudo docker --host unix:///run/docker.sock load -i dist/netguard-images-0.2.0-linux-amd64.tar.gz
 compose=(sudo docker --host unix:///run/docker.sock compose -p netguard-mac -f compose.yaml -f compose.release.yaml -f deploy/apparmor/compose/compose.apparmor.yaml)
 "${compose[@]}" up --no-build --pull never --wait
 "${compose[@]}" exec -T guard netguard lsm-status netguard-compose-guard-v1

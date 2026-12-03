@@ -1,3 +1,24 @@
+netguard (0.2.0-3) unstable; urgency=medium
+
+  * Install the English and Korean netguard(1) manual pages.
+
+ -- Euiseo Cha <escha@zeroday0619.dev>  Fri, 04 Dec 2026 01:16:17 +0900
+
+netguard (0.2.0-2) unstable; urgency=medium
+
+  * Compare policy files with live nftables rules and inspect kernel packet
+    drop records from the command line.
+  * Check packaged systemd instance prerequisites before starting a service.
+
+ -- Euiseo Cha <escha@zeroday0619.dev>  Fri, 04 Dec 2026 00:57:53 +0900
+
+netguard (0.2.0-1) unstable; urgency=medium
+
+  * Add the netguard service commands for inspecting and managing packaged
+    network namespace and Compose instances through systemd.
+
+ -- Euiseo Cha <escha@zeroday0619.dev>  Fri, 04 Dec 2026 00:26:01 +0900
+
 netguard (0.1.0-5) unstable; urgency=medium
 
   * Ship opt-in systemd templates for named network namespaces and Docker

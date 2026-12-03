@@ -1,6 +1,6 @@
 Name:           netguard
-Version:        0.1.0
-Release:        5%{?dist}
+Version:        0.2.0
+Release:        3%{?dist}
 Summary:        Container network policy enforcement for Linux
 
 License:        GPL-2.0-only
@@ -32,6 +32,8 @@ cargo build --release --locked --offline
 
 %install
 install -Dpm 0755 target/release/netguard %{buildroot}%{_bindir}/netguard
+install -Dpm 0644 docs/man/netguard.1 %{buildroot}%{_mandir}/man1/netguard.1
+install -Dpm 0644 docs/man/ko/netguard.1 %{buildroot}%{_mandir}/ko/man1/netguard.1
 install -dm 0755 %{buildroot}%{_sysconfdir}/netguard/instances
 install -Dpm 0644 deploy/systemd/netguard@.service %{buildroot}%{_unitdir}/netguard@.service
 install -pm 0644 deploy/systemd/compose/netguard-compose@.service %{buildroot}%{_unitdir}/
@@ -64,6 +66,8 @@ fi
 %license %{_licensedir}/%{name}/rust
 %doc examples
 %{_bindir}/netguard
+%{_mandir}/man1/netguard.1*
+%lang(ko) %{_mandir}/ko/man1/netguard.1*
 %dir %attr(0755,root,root) %{_sysconfdir}/netguard
 %dir %attr(0755,root,root) %{_sysconfdir}/netguard/instances
 %{_unitdir}/netguard@.service
@@ -72,6 +76,15 @@ fi
 %{_datadir}/netguard
 
 %changelog
+* Fri Dec 04 2026 Tomori Lab - 0.2.0-3
+- Ship English and Korean netguard(1) manual pages.
+
+* Fri Dec 04 2026 Tomori Lab - 0.2.0-2
+- Add policy diff, kernel drop log queries and systemd instance checks.
+
+* Fri Dec 04 2026 Tomori Lab - 0.2.0-1
+- Add CLI control for packaged systemd service instances.
+
 * Thu Dec 03 2026 Tomori Lab - 0.1.0-5
 - Ship opt-in systemd templates and native and rootless workload examples.
 - Stop loaded instances of the packaged templates on final removal.
