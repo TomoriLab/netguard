@@ -1,3 +1,11 @@
+netguard (0.1.0-4) unstable; urgency=medium
+
+  * Identify Tomori Lab as the upstream copyright holder and distinguish
+    the Free Software Foundation's copyright on the GPL text.
+  * Include notices for the Rust runtime linked into the executable.
+
+ -- Euiseo Cha <escha@zeroday0619.dev>  Thu, 03 Dec 2026 23:04:17 +0900
+
 netguard (0.1.0-3) unstable; urgency=medium
 
   * Preserve existing administrator tables and verify live rules on migration.

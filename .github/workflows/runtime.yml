@@ -43,6 +43,11 @@ jobs:
         run: sudo python3 tests/system/drop-logging.py target/release/netguard --temporary-host-opt-in
       - name: Verify native systemd workloads
         run: sudo bash tests/system/native-unit.sh target/release/netguard
+      - name: Verify aarch64 container and standalone binary notices
+        if: matrix.arch == 'aarch64'
+        run: |
+          bash scripts/build-demo.sh
+          python3 tests/system/demo-notices.py
       - name: Collect kernel and systemd diagnostics on failure
         if: failure()
         run: |
@@ -72,6 +77,9 @@ jobs:
           sudo apt-get install -y nftables apparmor apparmor-utils
       - name: Build release images and executable
         run: bash scripts/build-demo.sh
+      - name: Verify x86_64 container and standalone binary notices
+        if: matrix.mode == 'rootful'
+        run: python3 tests/system/demo-notices.py
       - name: Verify offline Docker demo and namespace replacement
         if: matrix.mode == 'rootful'
         run: sudo bash demo.sh --rootful

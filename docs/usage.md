@@ -15,7 +15,7 @@ Open a successful [package workflow run](https://github.com/TomoriLab/netguard/a
 | Debian 13 or Ubuntu 26.04 LTS | `sudo apt install ./netguard_*_$(dpkg --print-architecture).deb` |
 | AlmaLinux 10.3 | `sudo dnf install ./netguard-[0-9]*.$(uname -m).rpm` |
 
-The package manager installs `/usr/bin/netguard` and its nftables dependency. Check the installed version with `/usr/bin/netguard --version`. The root-owned policy directory is `/etc/netguard`. To create the first policy, run `sudo netguard init`. To enforce it, start a guard in the target network namespace. Packaged examples are in `/usr/share/doc/netguard/examples/`.
+The package manager installs `/usr/bin/netguard` and its nftables dependency. Check the installed version with `/usr/bin/netguard --version`. The root-owned policy directory is `/etc/netguard`. To create the first policy, run `sudo netguard init`. To enforce it, start a guard in the target network namespace. Packaged examples are in `/usr/share/doc/netguard/examples/`. The DEB installs its copyright file at `/usr/share/doc/netguard/copyright` and supplemental notices in `/usr/share/netguard/licenses/`. The RPM installs notices in `/usr/share/licenses/netguard/`.
 
 ### Build from source
 
@@ -53,6 +53,17 @@ sudo ./demo.sh
 ```
 
 The demo uses the invoking sudo user's rootless Docker socket if it exists. Otherwise it selects the local rootful socket. It loads missing images from the bundle, verifies that a temporary application receives an HTTP response on port 8080 and times out on port 8081, then removes the demo containers and network. The loaded images are available for later runs. Host root enforces the policy for rootless Docker workloads as well. Select the mode explicitly with `sudo ./demo.sh --rootless USER` or `sudo ./demo.sh --rootful`. The rootless account needs permission to read the bundle and traverse its directory path.
+
+The guard image carries the project notice, GPL text and linked Rust and musl notices in `/usr/share/doc/netguard/`. Distribute `bin/netguard-licenses.tar.gz` alongside the standalone `bin/netguard`.
+
+The offline archive also bundles BusyBox and Debian packages including nftables. When redistributing the archive, preserve their notices and provide the corresponding sources for the covered binaries. The recipes for the pinned BusyBox image identify the original source, patches and steps that generate its architecture-specific `.config`. [amd64 recipe](https://github.com/docker-library/busybox/blob/066dbf90090ab2dbb905310fac2fa10ea39a7ba6/latest-1/glibc/Dockerfile.builder) · [arm64 recipe](https://github.com/docker-library/busybox/blob/b6edf7d5c5200d629d7c3f7758293a3675471dde/latest-1/glibc/Dockerfile.builder) · [BusyBox licensing](https://busybox.net/license.html)
+
+For the Debian layer, list the exact source package names and versions in the built image. With matching Debian source repositories enabled, retrieve each required version using `apt-get source PACKAGE=VERSION`.
+
+```sh
+docker run --rm --entrypoint dpkg-query netguard-local/netguard:0.1.0 \
+    -W -f='${source:Package}=${source:Version}\n' | sort -u
+```
 
 ## Common commands
 

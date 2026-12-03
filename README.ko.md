@@ -38,7 +38,7 @@ netguard validate @api
 
 ## 라이선스
 
-GNU General Public License 버전 2 전용(`GPL-2.0-only`). [LICENSE](LICENSE)
+GNU General Public License 버전 2 전용(`GPL-2.0-only`). [License](LICENSE)
 
 ## AI-Generated Code Notice
 

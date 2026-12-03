@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run inside a fresh distribution container with the package mounted in /packages.
+# Run in a fresh container with /packages and the source digests in /reference/licenses.sha256.
 set -euo pipefail
 format=${1:?expected deb or rpm}
 version=${2:?expected NetGuard version}
@@ -17,15 +17,38 @@ case "$format" in
         test "$(dpkg-deb -f "$package" Architecture)" = "$(dpkg --print-architecture)"
         apt-get update
         apt-get install -y --no-install-recommends "$package"
+        license_dir=/usr/share/netguard/licenses
+        grep -Fx 'Copyright: 2026 Tomori Lab' /usr/share/doc/netguard/copyright
+        grep -Fx 'License: GPL-2' /usr/share/doc/netguard/copyright
+        rust_doc="$license_dir/rust/rust-copyright"
+        [[ -f $rust_doc ]] || rust_doc+=.gz
+        zgrep -Fiq 'Permission is hereby granted' "$rust_doc"
+        zgrep -Fq 'vendor/rustc-demangle-' "$rust_doc"
         ;;
     rpm)
         test "$(rpm -qp --queryformat '%{NAME}' "$package")" = netguard
         test "$(rpm -qp --queryformat '%{VERSION}' "$package")" = "$version"
         test "$(rpm -qp --queryformat '%{ARCH}' "$package")" = "$(rpm --eval '%{_arch}')"
         dnf install -y --setopt=install_weak_deps=False "$package"
+        license_dir=/usr/share/licenses/netguard
+        rpm -q --licensefiles netguard | grep -Fx "$license_dir/NOTICE"
+        rpm -q --licensefiles netguard | grep -Fx "$license_dir/LICENSE"
+        grep -Fq 'The Rust Standard Library' "$license_dir/rust/COPYRIGHT-library.html"
+        gzip -t "$license_dir/rust/COPYRIGHT.html.gz"
+        grep -Fq 'rustc-demangle v' "$license_dir/rust/cargo-vendor.txt"
+        crate_licenses=("$license_dir"/rust/library/vendor/addr2line-*/LICENSE-MIT)
+        [[ ${#crate_licenses[@]} -eq 1 ]]
+        grep -Fiq 'Permission is hereby granted' "${crate_licenses[0]}"
+        grep -Fiq 'Permission is hereby granted' "$license_dir/rust/licenses/MIT.txt"
+        grep -Fq 'Apache License' "$license_dir/rust/licenses/Apache-2.0.txt"
         ;;
     *) exit 2 ;;
 esac
+
+(cd "$license_dir" && sha256sum -c /reference/licenses.sha256)
+grep -Fx 'Copyright 2026 Tomori Lab' "$license_dir/NOTICE"
+grep -Fq 'commit-hash:' "$license_dir/rust/provenance.txt"
+grep -Fq 'libstd-' "$license_dir/rust/provenance.txt"
 
 test "$(command -v netguard)" = /usr/bin/netguard
 test "$(netguard --version)" = "netguard $version"
