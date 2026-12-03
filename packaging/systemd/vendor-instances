@@ -1,0 +1,18 @@
+#!/bin/sh
+# Print loaded instances whose effective unit file comes from this package.
+[ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1 || exit 0
+
+systemctl --system list-units --all --full --plain --no-pager --no-legend \
+    'netguard@*.service' 'netguard-compose@*.service' |
+while read -r unit rest; do
+    case "$unit" in
+        netguard@?*.service) template=netguard@.service ;;
+        netguard-compose@?*.service) template=netguard-compose@.service ;;
+        *) continue ;;
+    esac
+
+    fragment=$(systemctl --system show --property=FragmentPath --value -- "$unit") || continue
+    if [ -n "$fragment" ] && [ "$fragment" -ef "/usr/lib/systemd/system/$template" ]; then
+        printf '%s\n' "$unit"
+    fi
+done

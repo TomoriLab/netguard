@@ -8,7 +8,7 @@ NetGuard는 컨테이너의 네트워크 네임스페이스에 nftables 정책�
 
 ## 설치
 
-Debian 13, Ubuntu 26.04 LTS, AlmaLinux 10.3에서는 [패키지 워크플로](https://github.com/TomoriLab/netguard/actions/workflows/packages.yml)의 성공한 실행에서 아키텍처에 맞는 패키지를 받는다. APT와 DNF 설치 명령은 [사용 가이드](docs/usage.ko.md#설치)에 있다.
+Debian 13, Ubuntu 26.04 LTS, AlmaLinux 10.3에서는 [패키지 워크플로](https://github.com/TomoriLab/netguard/actions/workflows/packages.yml)의 성공한 실행에서 아키텍처에 맞는 패키지를 받는다. APT와 DNF 설치 명령은 [사용 가이드](docs/usage.ko.md#설치)에 있다. 두 패키지에는 [이름 있는 네트워크 네임스페이스](docs/systemd/native.ko.md)와 [rootful Compose 배포](docs/systemd/compose.ko.md)를 위한 systemd 유닛 템플릿이 들어 있다. 정책을 준비한 뒤 배포에 맞는 인스턴스를 시작한다.
 
 Linux 소스 디렉터리에서 실행한다. 빌드에는 Rust 2024 에디션을 지원하는 툴체인이 필요하고 정책 집행에는 `nft`가 필요하다.
 

@@ -17,6 +17,15 @@ Open a successful [package workflow run](https://github.com/TomoriLab/netguard/a
 
 The package manager installs `/usr/bin/netguard` and its nftables dependency. Check the installed version with `/usr/bin/netguard --version`. The root-owned policy directory is `/etc/netguard`. To create the first policy, run `sudo netguard init`. To enforce it, start a guard in the target network namespace. Packaged examples are in `/usr/share/doc/netguard/examples/`. The DEB installs its copyright file at `/usr/share/doc/netguard/copyright` and supplemental notices in `/usr/share/netguard/licenses/`. The RPM installs notices in `/usr/share/licenses/netguard/`.
 
+### Start a systemd instance
+
+The DEB and RPM install two system service templates. The administrator starts an instance explicitly.
+
+| Instance | Prerequisites |
+| --- | --- |
+| [`netguard@NAME.service`](systemd/native.md) | A workload network namespace pinned at `/run/netns/NAME` and a root-owned policy at `/etc/netguard/NAME.policy`. |
+| [`netguard-compose@NAME.service`](systemd/compose.md) | Rootful Docker with the Compose plugin, the deployment's Compose files and locally loaded images. Set instance overrides in `/etc/netguard/instances/NAME.env`. |
+
 ### Build from source
 
 On Linux, use a Rust toolchain that supports the 2024 edition. On WSL, check out the source on the Linux filesystem. The executable is named `netguard`. The host that enforces policies needs the nftables `nft` command. If `NETGUARD_NFT` selects a custom executable, it must be a trusted ELF binary. The binary and every directory in its path must be owned by root and not writable by other users. NetGuard invokes `nft` with a restricted environment. The administrator must also trust the custom binary’s dynamic loader and shared libraries, including any embedded library search paths.
@@ -129,8 +138,8 @@ If you installed the native AppArmor example manually, update both the AppArmor 
 | Environment | Deployment and verification |
 | --- | --- |
 | systemd service | Pair the guard and application units in `deploy/systemd/native/`. A namespace created by `PrivateNetwork` has only loopback. If the service needs external connectivity, provision an interface in a dedicated namespace and select it with `NetworkNamespacePath`. |
-| Rootful Docker | Use the offline demo below or the system unit in `deploy/systemd/compose/`. Only the sidecar holds `NET_ADMIN`. |
-| Rootless Docker | Use `deploy/systemd/rootless-workload/`. The unprivileged user creates the anchor. The host administrator applies the policy before the application starts. This setup trusts the rootless daemon owner and the deployment controller. |
+| Rootful Docker | Use the offline demo below or the packaged `netguard-compose@NAME.service` instance. Only the sidecar holds `NET_ADMIN`. |
+| Rootless Docker | The packages install the host-helper and Compose example in `/usr/share/netguard/examples/systemd/rootless-workload/`. See the [rootless Docker guide](systemd/rootless-docker.md). The unprivileged user creates the anchor. The host administrator applies the policy before the application starts. This setup trusts the rootless daemon owner and the deployment controller. |
 | AppArmor enforcement | Use `deploy/apparmor/native/` or `deploy/apparmor/compose/`. Load the profiles first and check the processes' actual labels. If `NETGUARD_REQUIRE_APPARMOR` is set, the host guard refuses enforcement unless it has the required label in enforce mode. |
 | SELinux guard | Load the module and verify the dedicated `netguard_guard_t` type using the [rootful Docker deployment](selinux/compose.md). |
 

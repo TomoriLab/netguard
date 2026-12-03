@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run in a fresh container with /packages and the source digests in /reference/licenses.sha256.
+# Run in a fresh container with /packages and the source digests in /reference.
 set -euo pipefail
 format=${1:?expected deb or rpm}
 version=${2:?expected NetGuard version}
@@ -53,6 +53,14 @@ grep -Fq 'libstd-' "$license_dir/rust/provenance.txt"
 test "$(command -v netguard)" = /usr/bin/netguard
 test "$(netguard --version)" = "netguard $version"
 command -v nft
+units=/usr/lib/systemd/system
+(cd "$units" && sha256sum -c /reference/systemd.sha256)
+for example in native/netguard-native-guard.service native/netguard-native-app.service rootless-workload/enter-guard.py; do
+    test -f "/usr/share/netguard/examples/systemd/$example"
+done
+test ! -e "$units/netguard-native-guard.service"
+test ! -e "$units/netguard-native-app.service"
+test "$(stat -c '%u:%g:%a' /etc/netguard/instances)" = 0:0:755
 test "$(stat -c '%u:%g:%a' /etc/netguard)" = 0:0:755
 netguard init
 netguard generate network --name packaged --egress tcp 192.0.2.1 443
@@ -68,5 +76,7 @@ else
     dnf remove -y netguard
 fi
 test ! -e /usr/bin/netguard
+test ! -e "$units/netguard@.service"
+test ! -e "$units/netguard-compose@.service"
 test "$(sha256sum "$policy")" = "$checksum"
 printf 'PASS %s %s on %s: install, named policy, removal and policy preservation\n' "$format" "$version" "$(uname -m)"

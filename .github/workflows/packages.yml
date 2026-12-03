@@ -43,6 +43,10 @@ jobs:
           echo "PACKAGE_VERSION=$version" >> "$GITHUB_ENV"
           mkdir -p "$RUNNER_TEMP/netguard-source" "$RUNNER_TEMP/packages"
           sha256sum LICENSE NOTICE > "$RUNNER_TEMP/netguard-source/licenses.sha256"
+          {
+            (cd deploy/systemd && sha256sum netguard@.service)
+            (cd deploy/systemd/compose && sha256sum netguard-compose@.service)
+          } > "$RUNNER_TEMP/netguard-source/systemd.sha256"
           git archive --format=tar.gz --prefix="netguard-$version/" \
             --output="$RUNNER_TEMP/netguard-source/netguard-$version.tar.gz" HEAD
       - name: Build the Debian package on Debian 13
@@ -66,7 +70,7 @@ jobs:
           docker run --rm -i -e PACKAGE_VERSION \
             -v "$RUNNER_TEMP/netguard-source:/source:ro" -v "$RUNNER_TEMP/packages:/output" \
             "$ALMA_IMAGE" bash -euo pipefail <<'BUILD'
-          dnf install -y --setopt=install_weak_deps=False rpm-build redhat-rpm-config cargo rust rust-std-static rust-src gcc gzip tar
+          dnf install -y --setopt=install_weak_deps=False rpm-build redhat-rpm-config systemd-rpm-macros cargo rust rust-std-static rust-src gcc gzip tar
           tar -xOf "/source/netguard-$PACKAGE_VERSION.tar.gz" "netguard-$PACKAGE_VERSION/packaging/rpm/netguard.spec" > /tmp/netguard.spec
           rpmbuild -bb --define '_topdir /build' --define '_sourcedir /source' /tmp/netguard.spec
           arch=$(rpm --eval '%{_arch}')
@@ -77,7 +81,7 @@ jobs:
         run: |
           for image in "$DEBIAN_IMAGE" "$UBUNTU_IMAGE"; do
             docker run --rm -i -e DEBIAN_FRONTEND=noninteractive \
-              -v "$RUNNER_TEMP/netguard-source/licenses.sha256:/reference/licenses.sha256:ro" \
+              -v "$RUNNER_TEMP/netguard-source:/reference:ro" \
               -v "$RUNNER_TEMP/packages:/packages:ro" "$image" \
               bash -s -- deb "$PACKAGE_VERSION" < tests/system/package-install.sh
           done
@@ -85,8 +89,17 @@ jobs:
         if: matrix.format == 'rpm'
         run: |
           docker run --rm -i -v "$RUNNER_TEMP/packages:/packages:ro" \
-            -v "$RUNNER_TEMP/netguard-source/licenses.sha256:/reference/licenses.sha256:ro" "$ALMA_IMAGE" \
+            -v "$RUNNER_TEMP/netguard-source:/reference:ro" "$ALMA_IMAGE" \
             bash -s -- rpm "$PACKAGE_VERSION" < tests/system/package-install.sh
+      - name: Exercise the installed systemd templates on Debian 13 and Ubuntu 26.04 LTS
+        if: matrix.format == 'deb'
+        run: |
+          for image in "$DEBIAN_IMAGE" "$UBUNTU_IMAGE"; do
+            bash tests/system/package-systemd.sh deb "$image" "$RUNNER_TEMP/packages"
+          done
+      - name: Exercise the installed systemd templates on AlmaLinux 10.3
+        if: matrix.format == 'rpm'
+        run: bash tests/system/package-systemd.sh rpm "$ALMA_IMAGE" "$RUNNER_TEMP/packages"
       - name: Upload the tested package
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

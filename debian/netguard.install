@@ -1,0 +1,5 @@
+deploy/systemd/netguard@.service usr/lib/systemd/system/
+deploy/systemd/compose/netguard-compose@.service usr/lib/systemd/system/
+deploy/systemd/native usr/share/netguard/examples/systemd/
+deploy/systemd/rootless-workload usr/share/netguard/examples/systemd/
+packaging/systemd/vendor-instances usr/libexec/netguard/

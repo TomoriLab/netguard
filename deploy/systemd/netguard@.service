@@ -1,0 +1,33 @@
+[Unit]
+Description=NetGuard container network policy for namespace %i
+AssertPathIsMountPoint=/run/netns/%i
+AssertPathExists=/etc/netguard/%i.policy
+
+[Service]
+Type=notify
+NotifyAccess=main
+PrivateNetwork=yes
+NetworkNamespacePath=/run/netns/%i
+# PID 1's namespace link requires privileges that the running guard drops.
+ExecStartPre=+/usr/bin/test -e /proc/1/ns/net
+ExecStartPre=+/usr/bin/test ! /run/netns/%i -ef /proc/1/ns/net
+ExecStartPre=/usr/bin/test /proc/self/ns/net -ef /run/netns/%i
+Environment=NETGUARD_POLICY_DIR=/etc/netguard
+Environment=NETGUARD_REQUIRE_TRUSTED_POLICY=1
+ExecStart=/usr/bin/netguard guard @%i.policy
+Restart=on-abnormal
+TimeoutStartSec=30s
+CapabilityBoundingSet=CAP_NET_ADMIN
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+LockPersonality=yes
+RestrictSUIDSGID=yes
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

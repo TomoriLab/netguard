@@ -1,3 +1,11 @@
+netguard (0.1.0-5) unstable; urgency=medium
+
+  * Ship opt-in systemd templates for named network namespaces and Docker
+    Compose, alongside native and rootless workload examples.
+  * Stop loaded instances of the packaged templates on final removal.
+
+ -- Euiseo Cha <escha@zeroday0619.dev>  Thu, 03 Dec 2026 23:32:57 +0900
+
 netguard (0.1.0-4) unstable; urgency=medium
 
   * Identify Tomori Lab as the upstream copyright holder and distinguish
