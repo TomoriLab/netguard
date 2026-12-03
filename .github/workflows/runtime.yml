@@ -10,7 +10,12 @@ permissions:
   contents: read
 
 jobs:
+  scope:
+    uses: ./.github/workflows/ci-scope.yml
+
   kernel:
+    needs: scope
+    if: ${{ !cancelled() && needs.scope.outputs.docs_only != 'true' }}
     name: nftables and systemd runtime (${{ matrix.arch }})
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
@@ -55,6 +60,8 @@ jobs:
           sudo journalctl -u netguard-native-app -u netguard-native-guard -n 100 --no-pager
 
   docker:
+    needs: scope
+    if: ${{ !cancelled() && needs.scope.outputs.docs_only != 'true' }}
     name: ${{ matrix.test_name }} (x86_64)
     runs-on: ubuntu-26.04
     timeout-minutes: 30
@@ -119,6 +126,8 @@ jobs:
           sudo journalctl -k -b -n 100 --no-pager
 
   selinux:
+    needs: scope
+    if: ${{ !cancelled() && needs.scope.outputs.docs_only != 'true' }}
     name: SELinux enforcing on AlmaLinux 10.3 (x86_64)
     runs-on: ubuntu-26.04
     timeout-minutes: 35

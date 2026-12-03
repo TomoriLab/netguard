@@ -1,0 +1,54 @@
+name: Identify documentation-only changes
+
+on:
+  workflow_call:
+    outputs:
+      docs_only:
+        description: Whether the change contains only user documentation
+        value: ${{ jobs.changes.outputs.docs_only }}
+
+permissions:
+  contents: read
+
+jobs:
+  changes:
+    name: Check changed paths
+    runs-on: ubuntu-26.04
+    outputs:
+      docs_only: ${{ steps.diff.outputs.docs_only }}
+    steps:
+      - name: Check out history for the comparison
+        if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref_type == 'branch')
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Compare the full change
+        id: diff
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          comparison=
+          case "$GITHUB_EVENT_NAME:$GITHUB_REF_TYPE" in
+            pull_request:*) comparison="$PR_BASE...$PR_HEAD" ;;
+            push:branch)
+              if [[ "$PUSH_BEFORE" == 0000000000000000000000000000000000000000 ]]; then
+                if [[ "$GITHUB_REF_NAME" != "$DEFAULT_BRANCH" ]]; then
+                  comparison="refs/remotes/origin/$DEFAULT_BRANCH...$GITHUB_SHA"
+                fi
+              else
+                comparison="$PUSH_BEFORE..$GITHUB_SHA"
+              fi
+              ;;
+          esac
+
+          # Manual runs, tags and unavailable comparisons get the full suite.
+          docs_only=false
+          if [[ -n "$comparison" ]] && git diff --quiet --no-renames "$comparison" -- . \
+              ':(top,exclude)README.md' ':(top,exclude)README.ko.md' ':(top,glob,exclude)docs/**/*.md'; then
+            docs_only=true
+          fi
+          echo "docs_only=$docs_only" >> "$GITHUB_OUTPUT"

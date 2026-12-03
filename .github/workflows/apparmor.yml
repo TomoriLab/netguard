@@ -10,7 +10,12 @@ permissions:
   contents: read
 
 jobs:
+  scope:
+    uses: ./.github/workflows/ci-scope.yml
+
   native:
+    needs: scope
+    if: ${{ !cancelled() && needs.scope.outputs.docs_only != 'true' }}
     name: AppArmor enforcing with systemd (${{ matrix.arch }})
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 15
@@ -43,6 +48,8 @@ jobs:
           sudo journalctl -b -u netguard-native-app -u netguard-native-guard -n 80 --no-pager
 
   compose:
+    needs: scope
+    if: ${{ !cancelled() && needs.scope.outputs.docs_only != 'true' }}
     name: AppArmor enforcing with Docker Compose (x86_64)
     runs-on: ubuntu-26.04
     timeout-minutes: 20
