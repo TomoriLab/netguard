@@ -156,20 +156,29 @@ sudo docker --host unix:///run/docker.sock compose -p netguard-demo -f compose.y
 
 ## Kernel logs for dropped packets
 
-The `input log-drops` and `output log-drops` directives log at kernel warning level after the allow rules for each direction. Each direction allows five log messages per minute with an initial burst of ten. Packets over the logging limit are still dropped. With the usual Linux defaults, only the initial network namespace can write these kernel logs. Enable the setting below on hosts where logs from every network namespace may enter the host kernel buffer. The buffer can then contain other tenants' logs, including IP addresses and ports. [Linux kernel netfilter sysctl documentation](https://www.kernel.org/doc/html/latest/networking/netfilter-sysctl.html)
+The `input log-drops` and `output log-drops` directives log packets that reach the default drop in their respective chains. Each direction logs at kernel warning level, with a limit of five messages per minute and an initial burst of ten. Packets over the limit still drop.
+
+If a container connection times out and `dmesg` stays quiet, check the host setting from the initial network namespace. On WSL 2 with Docker Engine running in the distribution, run this in the WSL host shell.
+
+```sh
+sysctl net.netfilter.nf_log_all_netns
+```
+
+The default value of `0` suppresses kernel packet logs from other network namespaces even when their rules contain `log`. To capture new drops for this boot, the host administrator can enable logging from **all network namespaces**. Other workloads’ logged IP addresses and ports can then appear in the same kernel buffer. [Linux kernel netfilter documentation](https://docs.kernel.org/networking/netfilter-sysctl.html)
 
 ```sh
 sudo sysctl -w net.netfilter.nf_log_all_netns=1
-sudo dmesg --follow | grep --line-buffered -F '[NETGUARD DROP'
 ```
 
-On systemd hosts, read the recorded kernel messages from the journal.
+Start a live view, then generate a fresh denied connection in another terminal. Earlier drops are not replayed. The [Compose demo](systemd/compose.md#verify-a-dropped-connection) uses a server that listens on both test ports.
 
 ```sh
-sudo journalctl -k -g 'NETGUARD DROP'
+sudo dmesg --follow-new | grep --line-buffered -F '[NETGUARD DROP'
 ```
 
-To persist the setting across reboots, the administrator can set `net.netfilter.nf_log_all_netns = 1` in `/etc/sysctl.d/90-netguard-logging.conf` in the initial namespace. The deployment files leave the host setting under administrator control. The test in `tests/system/drop-logging.py` can temporarily change the setting and restore the original value afterwards.
+On systemd hosts, `sudo journalctl -k -b -g 'NETGUARD DROP'` shows recorded packet messages for the current boot. The Compose unit journal shows service startup and shutdown.
+
+If the value was `0` before the test, restore it with `sudo sysctl -w net.netfilter.nf_log_all_netns=0`. For persistent logging, set `net.netfilter.nf_log_all_netns = 1` in `/etc/sysctl.d/90-netguard-logging.conf` on the host. NetGuard leaves that choice to the administrator.
 
 ## Source code and tests
 
@@ -194,7 +203,7 @@ cargo fmt --all --check
 cargo clippy --all-targets --locked --offline -- -D warnings
 ```
 
-After a release build, run these tests to verify enforcement in a network namespace. The kernel logging test temporarily changes a host setting when the option shown below is used. Review the kernel logging section before running it.
+After a release build, run these tests to verify enforcement in a network namespace. With the option shown below, the kernel logging test temporarily changes the host setting and restores its previous value on exit. Review the kernel logging section before running it.
 
 ```sh
 sudo bash tests/system/netns.sh "$(realpath target/release/netguard)"
