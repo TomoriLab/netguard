@@ -37,6 +37,27 @@ fn lists_regular_files_and_links_in_name_order_and_reports_invalid_entries() {
 }
 
 #[test]
+fn named_store_marks_links_invalid_while_custom_listings_stay_compatible() {
+    let dir = std::env::temp_dir().join(format!("netguard-named-list-test-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    fs::write(
+        dir.join("target.policy"),
+        "input default drop\noutput default drop\n",
+    )
+    .unwrap();
+    symlink("target.policy", dir.join("alias.policy")).unwrap();
+
+    let custom = read_entries(&dir, false).unwrap();
+    let named = read_entries(&dir, true).unwrap();
+    fs::remove_dir_all(&dir).unwrap();
+
+    assert_eq!(custom[0].name, "alias.policy");
+    assert!(custom[0].error.is_none());
+    assert_eq!(named[0].name, "alias.policy");
+    assert!(named[0].error.is_some());
+}
+
+#[test]
 fn compatibility_inventory_includes_only_the_immediate_legacy_folder() {
     let dir = std::env::temp_dir().join(format!("netguard-legacy-test-{}", std::process::id()));
     fs::create_dir(&dir).unwrap();

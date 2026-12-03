@@ -8,7 +8,7 @@ NetGuard는 네트워크 정책으로 컨테이너에 들어오고 나가는 트
 
 ## 설치
 
-Linux에서 Rust 2024 에디션을 지원하는 툴체인으로 빌드한다. WSL에서는 Linux 파일시스템에 체크아웃한다. 실행 파일 이름은 `netguard`다. 정책을 집행할 호스트에는 nftables의 `nft`가 필요하다.
+Linux에서 Rust 2024 에디션을 지원하는 툴체인으로 빌드한다. WSL에서는 Linux 파일시스템에 체크아웃한다. 실행 파일 이름은 `netguard`다. 정책을 집행할 호스트에는 nftables의 `nft`가 필요하다. `NETGUARD_NFT`로 실행 파일을 지정할 때는 신뢰하는 ELF 바이너리를 사용한다. 해당 파일과 경로의 모든 디렉터리는 root 소유이고 다른 사용자가 쓸 수 없어야 한다. NetGuard는 제한된 환경 변수를 전달해 `nft`를 실행한다. 관리자는 직접 지정한 바이너리의 동적 로더와 공유 라이브러리, 내장 라이브러리 검색 경로도 신뢰할 수 있는지 확인해야 한다.
 
 ```sh
 cargo build --release --locked --offline
@@ -70,7 +70,7 @@ sudo netguard generate apparmor guard web-guard /opt/netguard/bin \
 
 | 명령 | 의미 |
 | --- | --- |
-| `list [DIR]`, `list --json [DIR]` | 지정 디렉터리의 .policy 파일을 이름순으로 표시한다. 각 파일의 문법 검증 결과와 오류를 포함한다. 디렉터리를 생략하면 NETGUARD_POLICY_DIR 또는 /etc/netguard를 선택한다. 기본 시스템 저장소에서는 이전 policies.d 디렉터리의 네트워크 정책도 목록에 포함한다. 이전 파일을 직접 지정할 때는 출력된 경로를 사용한다. 잘못된 파일이 하나라도 있으면 전체 목록 출력 후 실패한다. |
+| `list [DIR]`, `list --json [DIR]` | 지정 디렉터리의 .policy 파일을 이름순으로 표시한다. 각 파일의 문법 검증 결과와 오류를 포함한다. 디렉터리를 생략하면 NETGUARD_POLICY_DIR 또는 /etc/netguard를 선택한다. `/etc/netguard` 최상위 정책에는 실제 `@name` 집행과 같은 정규 파일·root 소유권 검사를 적용한다. 지정한 다른 디렉터리와 이전 `policies.d` 항목에는 문법 검사를 적용한다. 기본 시스템 저장소에서는 이전 policies.d 디렉터리의 네트워크 정책도 목록에 포함한다. 이전 파일을 직접 지정할 때는 출력된 경로를 사용한다. 잘못된 파일이 하나라도 있으면 전체 목록 출력 후 실패한다. |
 | `init [DIR]`, `validate POLICY...` | 시작 정책을 만들거나 하나 이상의 정책 파일을 오프라인에서 검사한다. |
 | `generate`, `render POLICY` | 정책 생성 또는 nft 트랜잭션 출력. 일반 사용자가 오프라인에서 실행할 수 있다. |
 | `check POLICY`, `doctor [POLICY]` | 현재 네임스페이스에서 정책 트랜잭션을 변경 없이 커널로 검증한다. |

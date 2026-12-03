@@ -39,7 +39,7 @@ struct Entry {
     error: Option<String>,
 }
 
-fn read_entries(directory: &Path) -> Result<Vec<Entry>> {
+fn read_entries(directory: &Path, named_store: bool) -> Result<Vec<Entry>> {
     let files = fs::read_dir(directory)
         .map_err(|error| format!("cannot list policy directory {directory:?}: {error}"))?;
     let mut entries = Vec::new();
@@ -56,12 +56,19 @@ fn read_entries(directory: &Path) -> Result<Vec<Entry>> {
         let path = path
             .to_str()
             .ok_or_else(|| format!("policy path is not valid UTF-8: {path:?}"))?;
-        let error = match fs::metadata(path) {
-            Ok(metadata) if metadata.is_file() => crate::network_policy::compile(path)
+        let error = if named_store {
+            // Apply the same ownership and regular-file checks used by live @name policies.
+            super::files::compile_named(path)
                 .err()
-                .map(|err| err.to_string()),
-            Ok(_) => Some("expected a regular policy file".into()),
-            Err(err) => Some(err.to_string()),
+                .map(|error| error.to_string())
+        } else {
+            match fs::metadata(path) {
+                Ok(metadata) if metadata.is_file() => crate::network_policy::compile(path)
+                    .err()
+                    .map(|error| error.to_string()),
+                Ok(_) => Some("expected a regular policy file".into()),
+                Err(error) => Some(error.to_string()),
+            }
         };
         entries.push(Entry {
             name,
@@ -73,11 +80,11 @@ fn read_entries(directory: &Path) -> Result<Vec<Entry>> {
 }
 
 fn inventory(directory: &Path, include_legacy: bool) -> Result<Vec<Entry>> {
-    let mut entries = read_entries(directory)?;
+    let mut entries = read_entries(directory, directory == Path::new(DEFAULT_DIR))?;
     if include_legacy {
         let legacy = directory.join("policies.d");
         match fs::metadata(&legacy) {
-            Ok(info) if info.is_dir() => entries.extend(read_entries(&legacy)?),
+            Ok(info) if info.is_dir() => entries.extend(read_entries(&legacy, false)?),
             Ok(_) => return Err(format!("expected a legacy policy directory at {legacy:?}").into()),
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => (),
             Err(err) => return Err(format!("cannot inspect {legacy:?}: {err}").into()),
