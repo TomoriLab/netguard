@@ -28,8 +28,8 @@ Operate in the target network namespace (host root)
   guard POLICY                            Apply and continuously reconcile
 
 Use @NAME to reference a network policy from the store. For local drafts, use netguard init ./policies.
-Run 'netguard help COMMAND' for usage. In the release directory, 'sudo ./demo.sh'
-tests allowed and blocked connections with a temporary Docker project.";
+Run 'netguard help COMMAND' for usage or 'man netguard' for the command reference.
+In the release directory, 'sudo ./demo.sh' tests allowed and blocked connections with a temporary Docker project.";
 
 fn command_help(name: &str) -> Result<&'static str> {
     Ok(match name {

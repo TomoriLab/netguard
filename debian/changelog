@@ -1,3 +1,9 @@
+netguard (0.2.0-3) unstable; urgency=medium
+
+  * Install the English and Korean netguard(1) manual pages.
+
+ -- Euiseo Cha <escha@zeroday0619.dev>  Fri, 04 Dec 2026 01:16:17 +0900
+
 netguard (0.2.0-2) unstable; urgency=medium
 
   * Compare policy files with live nftables rules and inspect kernel packet

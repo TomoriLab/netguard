@@ -17,6 +17,10 @@ Open a successful [package workflow run](https://github.com/TomoriLab/netguard/a
 
 The package manager installs `/usr/bin/netguard` and its nftables dependency. Check the installed version with `/usr/bin/netguard --version`. The root-owned policy directory is `/etc/netguard`. To create the first policy, run `sudo netguard init`. To enforce it, start a guard in the target network namespace. Packaged examples are in `/usr/share/doc/netguard/examples/`. The DEB installs its copyright file at `/usr/share/doc/netguard/copyright` and supplemental notices in `/usr/share/netguard/licenses/`. The RPM installs notices in `/usr/share/licenses/netguard/`.
 
+The DEB and RPM include the **netguard(1)** command reference. Open it with `man netguard`. From a UTF-8 shell, use `LANGUAGE=ko man netguard` to select Korean even if the host only has an English locale. From a source checkout, preview the English page with `man -l docs/man/netguard.1` or the Korean page with `man -l docs/man/ko/netguard.1`. These commands use the `man-db` viewer.
+
+On a minimal image, the package manager may omit manual pages or translations. If the page is missing, allow `/usr/share/man` in the image’s documentation settings and reinstall NetGuard. On RPM systems, `rpm --eval '%{_install_langs}'` shows the language filter. Include `ko` to install the translation.
+
 ### Manage systemd services
 
 The DEB and RPM install the systemd templates below. Use the instance name with the corresponding service type.

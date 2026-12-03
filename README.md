@@ -27,7 +27,7 @@ netguard list
 netguard validate @api
 ```
 
-Replace the example IP address with your service’s destination address. The generator writes `/etc/netguard/api.policy`. Preview the rules with `netguard render @api` before applying them in the target network namespace. Run `netguard --help` for the full command list.
+Replace the example IP address with your service’s destination address. The generator writes `/etc/netguard/api.policy`. Preview the rules with `netguard render @api` before applying them in the target network namespace. Run `netguard --help` for the command list or `man netguard` for the packaged command reference.
 
 Before startup, inspect a Compose deployment with `netguard service check compose demo`. During operation, run `sudo netguard diff @api` in the target network namespace to compare its rules with the file. On the host, use `sudo netguard logs --direction out` to inspect dropped outbound packets.
 

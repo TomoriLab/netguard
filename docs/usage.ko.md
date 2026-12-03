@@ -17,6 +17,10 @@ NetGuard는 네트워크 정책으로 컨테이너에 들어오고 나가는 트
 
 패키지 관리자가 `/usr/bin/netguard`와 의존 패키지인 nftables를 설치한다. 설치한 버전은 `/usr/bin/netguard --version`으로 확인한다. root 소유의 정책 디렉터리는 `/etc/netguard`다. 첫 정책은 `sudo netguard init`으로 만들고 대상 네트워크 네임스페이스에서 가드를 시작해 적용한다. 예제 정책은 `/usr/share/doc/netguard/examples/`에 있다. DEB의 저작권 파일은 `/usr/share/doc/netguard/copyright`에 있고 추가 고지는 `/usr/share/netguard/licenses/`에 있다. RPM의 고지는 `/usr/share/licenses/netguard/`에 있다.
 
+DEB와 RPM에는 **netguard(1)** 명령 매뉴얼이 들어 있다. `man netguard`로 열면 시스템 언어 설정에 따라 표시된다. UTF-8 셸에서는 한국어 로케일이 설치되어 있지 않아도 `LANGUAGE=ko man netguard`로 한국어판을 열 수 있다. 소스 디렉터리에서는 `man -l docs/man/ko/netguard.1`로 한국어판을, `man -l docs/man/netguard.1`로 영어판을 읽을 수 있다. 이 명령에는 `man-db` 뷰어가 필요하다.
+
+최소 설치 이미지에서는 패키지 관리자가 매뉴얼이나 번역을 생략할 수 있다. 페이지를 찾지 못하면 이미지의 문서 설치 설정에서 `/usr/share/man`을 허용한 뒤 NetGuard를 다시 설치한다. RPM에서는 `rpm --eval '%{_install_langs}'`로 설치 언어 설정을 확인한다. 한국어판을 설치하려면 허용 언어에 `ko`가 포함되어야 한다.
+
 ### systemd 서비스 관리
 
 DEB와 RPM은 아래 systemd 유닛 템플릿을 설치한다. 서비스 유형과 인스턴스 이름을 함께 지정한다.
