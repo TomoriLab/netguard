@@ -66,7 +66,7 @@ The demo uses the invoking sudo user's rootless Docker socket if it exists. Othe
 | List stored SELinux module sources | `netguard list --selinux` |
 | Check kernel compatibility in an isolated network namespace | `sudo unshare --net netguard doctor @api` |
 
-Use the deployment method below that matches your service. Both `apply` and `guard` change the table in **the caller's network namespace**. Applying the demo's default-deny policy from a host shell can therefore disrupt host traffic. Install production policies and the guard executable in administrator-owned paths. When enforcing a policy specified as `@NAME`, NetGuard checks the ownership and write permissions of the resolved file and its parent directories. The guard repeats these checks when reapplying the policy. Set `NETGUARD_REQUIRE_TRUSTED_POLICY=1` to apply the same regular-file, root-ownership and symlink checks to explicit paths during live operations. The Compose systemd unit enables this setting. Standalone demos use explicit paths with the setting at 0.
+Use the deployment method below that matches your service. `apply`, `guard` and `migrate` change the table in **the caller's network namespace**. Applying the demo's default-deny policy from a host shell can therefore disrupt host traffic. Install production policies and the guard executable in administrator-owned paths. When enforcing a policy specified as `@NAME`, NetGuard checks the ownership and write permissions of the resolved file and its parent directories. The guard repeats these checks when reapplying the policy. Set `NETGUARD_REQUIRE_TRUSTED_POLICY=1` to apply the same regular-file, root-ownership and symlink checks to explicit paths during live operations. The Compose systemd unit enables this setting. Standalone demos use explicit paths with the setting at 0.
 
 ## Policy syntax and privileges
 
@@ -85,18 +85,31 @@ Check the generated profile against the libraries and data paths the application
 | --- | --- |
 | `list [DIR]`, `list --json [DIR]` | Lists `.policy` files by name with each file's validation result and errors. The default directory is `NETGUARD_POLICY_DIR` if set, otherwise `/etc/netguard`. Policies at the top level of `/etc/netguard` receive the same regular-file and root-ownership checks as live `@name` operations. Explicit custom directories and legacy `policies.d` entries retain syntax validation. The default system store also lists network policies from the legacy `policies.d` directory. Use the displayed path to address a legacy file directly. Any invalid policy produces a nonzero exit status after the full listing. |
 | `init [DIR]`, `validate POLICY...` | Creates a starter policy or validates one or more policy files offline. |
-| `generate`, `render POLICY` | Generates a policy or prints the nftables transaction. Both operations can run offline as a regular user. |
+| `generate`, `render POLICY` | Generates a policy or prints a create-only nftables transaction for a fresh namespace. Both operations can run offline as a regular user. |
 | `check POLICY`, `doctor [POLICY]` | Asks the kernel to validate the policy transaction in the current namespace without applying it. |
-| `apply POLICY` | Replaces the dedicated `inet netguard` table in one transaction. |
+| `apply POLICY` | Installs or updates the managed `inet netguard` table in one transaction. |
+| `migrate POLICY` | Migrates an existing NetGuard deployment whose live rules match the supplied policy. |
 | `list --live` | Shows the NetGuard table in the current network namespace. If the table is absent, prints a message and exits with status 0. For a container deployment, run this in the guard’s network namespace. Use `netguard list` to see saved policy files. |
 | `status POLICY` | Compares the live rules with the policy file. A missing table or a mismatch returns a nonzero exit status. |
 | `guard POLICY` | Applies and verifies the initial policy, then sends systemd `READY=1`. Every two seconds the guard checks for policy changes and missing rules. An invalid file update leaves the last valid policy in effect. |
 | `lsm-status PROFILE` | Checks that the current process is running under the specified AppArmor profile in enforce mode. |
 | `lsm-status --selinux TYPE` | Checks global enforcing mode and the current process’s SELinux type. |
 
-## Upgrading from `inet netguard_lab`
+## Migrate an existing policy
 
-If the old table is present, `netguard list --live` shows it with a migration notice. Listing is read-only. Stop the old guard first. In the same network namespace, start the upgraded guard with the same policy or run `sudo netguard apply POLICY`. Both commands install the policy in `inet netguard` and remove `inet netguard_lab` in one nftables transaction. Verify the result there with `sudo netguard status POLICY`.
+Stop the old guard and pause any other service or script that edits either table until migration finishes. An in-place rule edit keeps the same table handle and can occur between the policy comparison and the nftables transaction. Run the following commands as host root in the workload's existing network namespace. Replace `@api` with the policy currently in effect. If stopping the old guard also destroys its namespace, start the upgraded guard with the saved policy in the new namespace. The kernel removes the old tables with their namespace.
+
+```sh
+sudo netguard list --live
+sudo netguard migrate @api
+sudo netguard status @api
+```
+
+If the legacy `inet netguard_lab` table matches the policy, migration installs equivalent rules in `inet netguard`, marks the new table as managed and removes the old table in one transaction. Repeating the command succeeds when the managed table already matches. Once verified, start the upgraded guard or apply a revised policy.
+
+A preview build may have created an unmarked `inet netguard` table. Confirm that NetGuard created it before running `migrate`. The command adopts it only if the complete ruleset matches. If both `inet netguard_lab` and `inet netguard` exist, `migrate POLICY` requires both tables to match the same supplied policy. Missing tables or a mismatch cause migration to stop. If another firewall owns the table, preserve it and use a dedicated network namespace for NetGuard.
+
+`check`, `apply` and `guard` refuse an unmarked `inet netguard` table. When only the matching legacy table exists, `check` validates the migration without changing live rules. `apply` and `guard` perform the migration automatically.
 
 If you installed the native AppArmor example manually, update both the AppArmor profiles and the systemd drop-ins to use `netguard-native-guard` and `netguard-native-echo`. Load the updated profiles, run `sudo systemctl daemon-reload`, then restart `netguard-native-guard.service` and `netguard-native-app.service`.
 

@@ -66,7 +66,7 @@ sudo ./demo.sh
 | 저장한 SELinux 모듈 소스 조회 | `netguard list --selinux` |
 | 격리된 네임스페이스에서 커널 호환성 검사 | `sudo unshare --net netguard doctor @api` |
 
-정책을 실제 서비스에 적용하려면 아래 배포 방식에서 해당 경로를 선택한다. `apply`와 `guard`는 **호출한 네트워크 네임스페이스**의 테이블을 바꾸므로 호스트 셸에서 데모용 기본 차단 정책을 적용하면 호스트 통신에도 영향을 준다. 실제 정책과 가드 실행 파일은 관리자 소유 경로에 배포한다. @NAME으로 집행하면 이름이 가리키는 파일과 상위 디렉터리의 소유권 및 쓰기 권한을 확인한다. 가드의 자동 재적용 때도 같은 검사를 수행한다. `NETGUARD_REQUIRE_TRUSTED_POLICY=1`을 설정하면 실제 집행에서 전체 경로에도 정규 파일·root 소유권·심볼릭 링크 검사를 적용한다. Compose systemd 유닛은 이 설정을 사용한다. 독립 실행 데모는 전체 경로와 설정값 0을 사용한다.
+정책을 실제 서비스에 적용하려면 아래 배포 방식에서 해당 경로를 선택한다. `apply`, `guard`, `migrate`는 **호출한 네트워크 네임스페이스**의 테이블을 바꾸므로 호스트 셸에서 데모용 기본 차단 정책을 적용하면 호스트 통신에도 영향을 준다. 실제 정책과 가드 실행 파일은 관리자 소유 경로에 배포한다. @NAME으로 집행하면 이름이 가리키는 파일과 상위 디렉터리의 소유권 및 쓰기 권한을 확인한다. 가드의 자동 재적용 때도 같은 검사를 수행한다. `NETGUARD_REQUIRE_TRUSTED_POLICY=1`을 설정하면 실제 집행에서 전체 경로에도 정규 파일·root 소유권·심볼릭 링크 검사를 적용한다. Compose systemd 유닛은 이 설정을 사용한다. 독립 실행 데모는 전체 경로와 설정값 0을 사용한다.
 
 ## 정책 문법과 실행 권한
 
@@ -85,18 +85,31 @@ sudo netguard generate apparmor guard web-guard /opt/netguard/bin \
 | --- | --- |
 | `list [DIR]`, `list --json [DIR]` | 지정 디렉터리의 .policy 파일을 이름순으로 표시한다. 각 파일의 문법 검증 결과와 오류를 포함한다. 디렉터리를 생략하면 NETGUARD_POLICY_DIR 또는 /etc/netguard를 선택한다. `/etc/netguard` 최상위 정책에는 실제 `@name` 집행과 같은 정규 파일·root 소유권 검사를 적용한다. 지정한 다른 디렉터리와 이전 `policies.d` 항목에는 문법 검사를 적용한다. 기본 시스템 저장소에서는 이전 policies.d 디렉터리의 네트워크 정책도 목록에 포함한다. 이전 파일을 직접 지정할 때는 출력된 경로를 사용한다. 잘못된 파일이 하나라도 있으면 전체 목록 출력 후 실패한다. |
 | `init [DIR]`, `validate POLICY...` | 시작 정책을 만들거나 하나 이상의 정책 파일을 오프라인에서 검사한다. |
-| `generate`, `render POLICY` | 정책 생성 또는 nft 트랜잭션 출력. 일반 사용자가 오프라인에서 실행할 수 있다. |
+| `generate`, `render POLICY` | 정책 파일을 생성하거나 빈 네임스페이스에 새 테이블을 만드는 nftables 트랜잭션을 출력한다. 일반 사용자가 오프라인에서 실행할 수 있다. |
 | `check POLICY`, `doctor [POLICY]` | 현재 네임스페이스에서 정책 트랜잭션을 변경 없이 커널로 검증한다. |
-| `apply POLICY` | 전용 `inet netguard` 테이블을 한 트랜잭션으로 교체한다. |
+| `apply POLICY` | NetGuard가 관리하는 `inet netguard` 테이블을 한 트랜잭션으로 설치하거나 갱신한다. |
+| `migrate POLICY` | 기존 NetGuard 테이블의 규칙이 지정한 정책과 일치하면 새 버전으로 이전한다. |
 | `list --live` | 현재 네트워크 네임스페이스의 NetGuard 테이블을 출력한다. 테이블이 없으면 안내 문구를 출력하고 종료 코드 0을 반환한다. 컨테이너 정책을 확인하려면 가드의 네트워크 네임스페이스에서 실행한다. 저장된 정책 파일은 `netguard list`로 조회한다. |
 | `status POLICY` | 현재 적용된 규칙을 정책 파일과 비교한다. 테이블이 없거나 규칙이 다르면 0이 아닌 종료 코드를 반환한다. |
 | `guard POLICY` | 최초 적용·확인 후 systemd READY=1을 전송한다. 2초마다 정책 변경과 규칙 손실을 점검한다. 잘못된 파일 변경에는 마지막 정상 정책을 유지한다. |
 | `lsm-status PROFILE` | 현재 프로세스가 해당 AppArmor 프로파일의 enforce 모드인지 확인한다. |
 | `lsm-status --selinux TYPE` | 시스템이 enforcing 모드이며 현재 프로세스의 SELinux 타입이 기대값과 일치하는지 확인한다. |
 
-## `inet netguard_lab`에서 업그레이드
+## 기존 정책 이전
 
-이전 테이블이 있으면 `netguard list --live`는 해당 테이블과 이전 절차 안내를 출력한다. 조회는 읽기 전용이다. 먼저 기존 가드를 중지한다. 같은 네트워크 네임스페이스에서 기존 정책으로 새 가드를 시작하거나 `sudo netguard apply POLICY`를 실행한다. 두 명령 모두 하나의 nftables 트랜잭션으로 `inet netguard`에 정책을 적용하고 `inet netguard_lab`을 제거한다. 같은 네임스페이스에서 `sudo netguard status POLICY`로 결과를 확인한다.
+기존 가드를 중지한다. 두 테이블의 규칙을 편집하는 다른 서비스나 스크립트도 이전이 끝날 때까지 중지한다. 테이블 안의 규칙만 변경하면 테이블 핸들이 그대로 유지되므로 정책을 비교한 뒤 트랜잭션이 실행되기 전에 규칙이 바뀔 수 있다. 워크로드가 사용 중인 네트워크 네임스페이스에서 호스트 root 권한으로 다음 명령을 실행한다. `@api` 자리에는 현재 적용된 정책을 지정한다. 기존 가드를 중지할 때 네임스페이스도 사라지는 배포에서는 새 네임스페이스에서 저장된 정책으로 새 가드를 시작한다. 커널은 이전 네임스페이스를 제거할 때 그 안의 테이블도 제거한다.
+
+```sh
+sudo netguard list --live
+sudo netguard migrate @api
+sudo netguard status @api
+```
+
+기존 `inet netguard_lab` 테이블의 규칙이 정책과 일치하면 한 트랜잭션에서 동일한 규칙을 `inet netguard`에 설치하고 NetGuard 소유 표시를 붙인 뒤 기존 테이블을 제거한다. 이전을 마친 테이블의 규칙이 여전히 일치하면 명령을 다시 실행해도 성공한다. 확인 후 새 가드를 시작하거나 변경한 정책을 적용한다.
+
+시험 배포 버전은 소유 표시가 없는 `inet netguard` 테이블을 만들 수 있다. NetGuard가 만든 테이블인지 확인한 뒤 `migrate`를 실행한다. 전체 규칙이 지정한 정책과 일치할 때만 관리 대상으로 등록한다. `inet netguard_lab`과 `inet netguard`가 함께 있으면 `migrate POLICY`는 두 테이블 모두 지정한 정책과 일치할 때만 이전한다. 테이블이 없거나 규칙이 다르면 이전을 중단한다. 다른 방화벽이 소유한 테이블은 보존하고 NetGuard용 네트워크 네임스페이스를 따로 사용한다.
+
+`check`, `apply`, `guard`는 소유 표시가 없는 `inet netguard` 테이블을 만나면 중단한다. 정책과 일치하는 기존 `inet netguard_lab` 테이블만 있을 때 `check`는 이전 가능 여부를 검사하고 `apply`와 `guard`는 자동으로 이전한다.
 
 네이티브 AppArmor 예제를 수동 설치했다면 AppArmor 프로파일과 systemd 드롭인 양쪽에서 이름을 `netguard-native-guard`와 `netguard-native-echo`로 변경한다. 갱신한 프로파일을 로드하고 `sudo systemctl daemon-reload`를 실행한 뒤 `netguard-native-guard.service`와 `netguard-native-app.service`를 재시작한다.
 

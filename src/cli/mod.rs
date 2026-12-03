@@ -74,7 +74,7 @@ pub(crate) fn run() -> Result<()> {
             );
             Ok(())
         }
-        "guard" | "apply" | "status" | "check" => enforcement::execute(action, path),
+        "guard" | "apply" | "migrate" | "status" | "check" => enforcement::execute(action, path),
         _ => Err(help::usage_error(command)),
     }
 }

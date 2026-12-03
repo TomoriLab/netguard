@@ -1,6 +1,6 @@
 Name:           netguard
 Version:        0.1.0
-Release:        2%{?dist}
+Release:        3%{?dist}
 Summary:        Container network policy enforcement for Linux
 
 License:        GPL-2.0-only
@@ -39,6 +39,9 @@ cargo test --all-targets --locked --offline
 %dir %attr(0755,root,root) %{_sysconfdir}/netguard
 
 %changelog
+* Thu Dec 03 2026 TomoriLab - 0.1.0-3
+- Preserve administrator tables and verify the current policy on migration.
+
 * Thu Dec 03 2026 TomoriLab - 0.1.0-2
 - Use the new NetGuard nftables table and report an empty live ruleset.
 
