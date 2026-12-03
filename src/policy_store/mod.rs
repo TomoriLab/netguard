@@ -1,6 +1,6 @@
-pub(crate) mod apparmor_inventory;
 pub(crate) mod files;
 pub(crate) mod inventory;
+pub(crate) mod lsm_inventory;
 
 use crate::Result;
 use std::path::PathBuf;

@@ -16,6 +16,7 @@ pub(crate) fn run(args: &[String]) -> Result<()> {
             .map(|s| s.trim().to_owned())
             .unwrap_or_else(|_| "unavailable".into())
     );
+    println!("SELinux global mode: {}", crate::selinux::diagnostic());
     println!(
         "kernel logging from other netns: {}",
         fs::read_to_string("/proc/sys/net/netfilter/nf_log_all_netns")

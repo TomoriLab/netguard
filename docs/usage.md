@@ -51,6 +51,8 @@ The demo uses the invoking sudo user's rootless Docker socket if it exists. Othe
 | List network policies as JSON | `netguard list --json` |
 | List stored AppArmor profiles | `netguard list --apparmor` |
 | Generate an AppArmor profile for an application | `sudo netguard generate apparmor app web-reader /usr/local/bin/web-reader --read /etc/web-reader/config --tcp4 --name web-reader` |
+| Generate the SELinux guard module source | `sudo netguard generate selinux guard --name netguard_guard` |
+| List stored SELinux module sources | `netguard list --selinux` |
 | Check kernel compatibility in an isolated network namespace | `sudo unshare --net netguard doctor @api` |
 
 Use the deployment method below that matches your service. Both `apply` and `guard` change the table in **the caller's network namespace**. Applying the demo's default-deny policy from a host shell can therefore disrupt host traffic. Install production policies and the guard executable in administrator-owned paths. When enforcing a policy specified as `@NAME`, NetGuard checks the ownership and write permissions of the resolved file and its parent directories. The guard repeats these checks when reapplying the policy. Administrators who supply an explicit path are responsible for securing it.
@@ -78,6 +80,7 @@ Check the generated profile against the libraries and data paths the application
 | `list --live`, `status POLICY` | Lists the live NetGuard table in the current namespace or compares it with the rules expected from the policy file. The comparison returns zero when they match. |
 | `guard POLICY` | Applies and verifies the initial policy, then sends systemd `READY=1`. Every two seconds the guard checks for policy changes and missing rules. An invalid file update leaves the last valid policy in effect. |
 | `lsm-status PROFILE` | Checks that the current process is running under the specified AppArmor profile in enforce mode. |
+| `lsm-status --selinux TYPE` | Checks global enforcing mode and the current process’s SELinux type. |
 
 ## Deployment
 
@@ -87,6 +90,7 @@ Check the generated profile against the libraries and data paths the application
 | Rootful Docker | Use the offline demo below or the system unit in `deploy/systemd/compose/`. Only the sidecar holds `NET_ADMIN`. |
 | Rootless Docker | Use `deploy/systemd/rootless-workload/`. The unprivileged user creates the anchor. The host administrator applies the policy before the application starts. This setup trusts the rootless daemon owner and the deployment controller. |
 | AppArmor enforcement | Use `deploy/apparmor/native/` or `deploy/apparmor/compose/`. Load the profiles first and check the processes' actual labels. If `NETGUARD_REQUIRE_APPARMOR` is set, the host guard refuses enforcement unless it has the required label in enforce mode. |
+| SELinux guard | Load the module and verify the dedicated `netguard_guard_t` type using the [rootful Docker deployment](selinux/compose.md). |
 
 UID 0 or `NET_ADMIN` inside a rootless container is insufficient to enforce a NetGuard policy. The rootless example's host helper verifies the owner UID of the target namespace, pins it with an open file descriptor and enters only the network namespace. To replace the anchor, stop the application first and restart it once the new guard is ready. This procedure depends on controlling the application startup order and trusting the rootless daemon operator.
 
@@ -122,13 +126,16 @@ To persist the setting across reboots, the administrator can set `net.netfilter.
 | --- | --- |
 | `src/network_policy/` | Network policy syntax, generation and compilation to nftables rules |
 | `src/apparmor/` | AppArmor profile generation |
+| `src/selinux/` | SELinux module and runtime mode and type checks |
 | `src/policy_store/` | Profile storage, lookup by name and listing |
 | `src/enforcement/` | Host privilege checks, nftables enforcement and status checks |
 | `src/cli/` | Subcommands and help |
 | `tests/unit/` | Rust unit tests grouped by domain |
-| `tests/system/` | Integration tests for network namespaces, systemd, Docker, AppArmor and kernel logging |
+| `tests/system/` | Integration tests for network namespaces, systemd, Docker, AppArmor, SELinux and kernel logging |
 
-On each push and pull request, GitHub Actions runs the same unit tests on native Ubuntu 24.04 x86_64 and AArch64 runners. Run these checks locally with the following commands.
+On each push and pull request, GitHub Actions runs the same unit tests on native Ubuntu 26.04 LTS x86_64 and AArch64 runners. On pull requests and pushes to `main`, the [Linux runtime workflow](../.github/workflows/runtime.yml) also tests named policies, packet filtering, guard reconciliation, kernel drop logs, and native systemd units on both architectures. The [AppArmor enforcing workflow](../.github/workflows/apparmor.yml) checks real enforcing profiles with systemd on both architectures and with rootful Docker Compose on x86_64. The Linux runtime workflow also exercises rootful Compose and the host guard for rootless workloads on x86_64, including namespace replacement. The [SELinux VM job](../.github/workflows/runtime.yml) starts an enforcing x86_64 AlmaLinux 10.3 guest and checks HTTP traffic and a kernel-enforced file denial.
+
+Run the Rust checks locally with the following commands.
 
 ```sh
 cargo test --locked --offline --all-targets

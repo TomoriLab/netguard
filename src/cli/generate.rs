@@ -1,6 +1,6 @@
 use crate::{Result, apparmor, network_policy, policy_store};
 
-pub(super) const HELP: &str = "generate network|apparmor [options] [--name NAME | -o FILE]\nUse 'netguard help generate network' or 'netguard help generate apparmor' for flags.\nSave with --name NAME in the policy store (default /etc/netguard) or -o/--output FILE at an explicit path. With neither option, preview on stdout.";
+pub(super) const HELP: &str = "generate network|apparmor|selinux [options] [--name NAME | -o FILE]\nUse 'netguard help generate network' or the corresponding apparmor or selinux help for flags.\nSave with --name NAME in the policy store (default /etc/netguard) or -o/--output FILE at an explicit path. With neither option, preview on stdout.";
 
 pub fn emit(args: &[String]) -> Result<()> {
     let mut options = Vec::new();
@@ -20,18 +20,16 @@ pub fn emit(args: &[String]) -> Result<()> {
             options.push(word.clone());
         }
     }
-    let content = match options.split_first() {
-        Some((kind, args)) if kind == "network" => network_policy::generate::render(args)?,
-        Some((kind, args)) if kind == "apparmor" => apparmor::generate::render(args)?,
+    let (content, extension) = match options.split_first() {
+        Some((kind, args)) if kind == "network" => {
+            (network_policy::generate::render(args)?, "policy")
+        }
+        Some((kind, args)) if kind == "apparmor" => (apparmor::generate::render(args)?, "apparmor"),
+        Some((kind, args)) if kind == "selinux" => (crate::selinux::generate::render(args)?, "cil"),
         _ => return Err(HELP.into()),
     };
     if let Some((flag, value)) = destination {
         let target = if flag == "--name" {
-            let extension = if options.first().is_some_and(|kind| kind == "apparmor") {
-                "apparmor"
-            } else {
-                "policy"
-            };
             policy_store::named_path(value, extension)?
         } else {
             std::path::PathBuf::from(value)

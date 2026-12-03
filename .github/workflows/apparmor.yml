@@ -1,0 +1,65 @@
+name: AppArmor enforcing
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  native:
+    name: AppArmor enforcing with systemd (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-26.04
+          - arch: aarch64
+            runner: ubuntu-26.04-arm
+    steps:
+      - name: Check out NetGuard
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Install AppArmor and nftables
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y apparmor apparmor-utils nftables iproute2
+      - name: Build and exercise confined systemd services
+        run: |
+          test "$(uname -m)" = "${{ matrix.arch }}"
+          cargo build --release --locked --offline
+          sudo bash tests/system/apparmor-native.sh target/release/netguard
+      - name: Show audit and service diagnostics on failure
+        if: failure()
+        run: |
+          sudo journalctl -k -b -n 120 --no-pager
+          sudo journalctl -b -u netguard-native-app -u netguard-native-guard -n 80 --no-pager
+
+  compose:
+    name: AppArmor enforcing with Docker Compose (x86_64)
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out NetGuard
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Install AppArmor tools and build the demo images
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y apparmor apparmor-utils
+          bash scripts/build-demo.sh
+      - name: Load the guard and workload profiles and test enforcement
+        run: |
+          sudo apparmor_parser -aT deploy/apparmor/compose/profiles
+          sudo bash tests/system/apparmor-compose.sh
+      - name: Show AppArmor audit records on failure
+        if: failure()
+        run: sudo journalctl -k -b -n 120 --no-pager

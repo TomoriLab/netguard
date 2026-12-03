@@ -5,6 +5,7 @@ mod linux_identity;
 mod network_policy;
 mod policy_store;
 mod profile_name;
+mod selinux;
 
 use std::process::ExitCode;
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;

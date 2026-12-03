@@ -1,0 +1,17 @@
+; A dedicated container process type retains the runtime's MCS category separation.
+(type netguard_guard_t)
+(roletype system_r netguard_guard_t)
+(typeattributeset domain (netguard_guard_t))
+(typeattributeset container_domain (netguard_guard_t))
+(typeattributeset svirt_sandbox_domain (netguard_guard_t))
+(typeattributeset mcs_constrained_type (netguard_guard_t))
+
+; Allow the runtime to prepare the new domain's session keyring.
+(allow container_runtime_t netguard_guard_t (key (create link read search setattr view write)))
+
+; nft programs the table in the guard's own network namespace.
+(allow netguard_guard_t self (capability (net_admin)))
+(allow netguard_guard_t self (netlink_netfilter_socket (create bind read write getattr getopt setopt)))
+
+; The guard reads the enforcement flag from a read-only selinuxfs file mount.
+(allow netguard_guard_t security_t (file (getattr open read)))

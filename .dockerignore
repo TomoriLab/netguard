@@ -7,3 +7,5 @@
 !deploy/apparmor/
 !deploy/apparmor/profiles/
 !deploy/apparmor/profiles/**
+!deploy/selinux/
+!deploy/selinux/netguard_guard.cil

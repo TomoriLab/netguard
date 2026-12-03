@@ -1,0 +1,15 @@
+services:
+  guard:
+    security_opt:
+      - label=type:netguard_guard_t
+    environment:
+      NETGUARD_REQUIRE_SELINUX_TYPE: netguard_guard_t
+    volumes:
+      # Docker applies the private label via its bind-string API.
+      - ${NETGUARD_SELINUX_POLICY_DIR:?Set NETGUARD_SELINUX_POLICY_DIR to a dedicated policy staging directory}:/etc/netguard:ro,Z
+      - type: bind
+        source: /sys/fs/selinux/enforce
+        target: /run/netguard-selinux-enforce
+        read_only: true
+        bind:
+          create_host_path: false

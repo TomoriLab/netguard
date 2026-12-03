@@ -70,9 +70,13 @@ systemctl daemon-reload
 systemctl start "$app"
 guard_pid=$(systemctl show "$guard" --value -p MainPID)
 app_pid=$(systemctl show "$app" --value -p MainPID)
-for item in "$guard_pid:netguard-lab-guard" "$app_pid:netguard-lab-echo"; do
-    grep -Fx "${item#*:} (enforce)" "/proc/${item%:*}/attr/current"
-done
+grep -Fx 'netguard-lab-guard (enforce)' "/proc/$guard_pid/attr/apparmor/current"
+app_label=$(cat "/proc/$app_pid/attr/apparmor/current")
+# AppArmor can stack the DynamicUser transition with its initial unconfined label.
+case "$app_label" in
+    'netguard-lab-echo (enforce)'|'netguard-lab-echo//&unconfined (enforce)') printf '%s\n' "$app_label" ;;
+    *) printf 'Unexpected workload AppArmor label: %s\n' "$app_label" >&2; exit 1 ;;
+esac
 [[ $(stat -Lc %i "/proc/$guard_pid/ns/net") == "$(stat -Lc %i "/proc/$app_pid/ns/net")" ]]
 [[ $(stat -Lc %i "/proc/$guard_pid/ns/net") != "$(stat -Lc %i /proc/1/ns/net)" ]]
 nsenter -t "$app_pid" -n "$binary" status "$runtime/group.policy"

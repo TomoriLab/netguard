@@ -44,7 +44,13 @@ pub(crate) fn run() -> Result<()> {
             return enforcement::nft::list();
         }
         [action, flag, rest @ ..] if action == "list" && flag == "--apparmor" => {
-            return policy_store::apparmor_inventory::list(rest);
+            return policy_store::lsm_inventory::list(rest, "AppArmor", "apparmor");
+        }
+        [action, flag, rest @ ..] if action == "list" && flag == "--selinux" => {
+            return policy_store::lsm_inventory::list(rest, "SELinux", "cil");
+        }
+        [action, flag, domain] if action == "lsm-status" && flag == "--selinux" => {
+            return crate::selinux::require_type(domain);
         }
         [action, rest @ ..] if action == "list" => return policy_store::inventory::list(rest),
         [action, profile] if action == "lsm-status" => return apparmor::require_profile(profile),

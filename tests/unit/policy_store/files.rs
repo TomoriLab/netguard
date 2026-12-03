@@ -79,19 +79,25 @@ fn generated_output_requires_an_existing_directory_and_never_replaces_files() {
 }
 #[test]
 fn followup_commands_run_with_a_quoted_executable_and_directory() {
+    use std::os::unix::fs::PermissionsExt;
     use std::process::Command;
     let fixture = Fixture::new();
     let name = fixture.0.join("team's tool");
-    symlink("/bin/echo", &name).unwrap();
+    fs::write(&name, "#!/bin/sh\nprintf '[%s]\\n' \"$@\"\n").unwrap();
+    fs::set_permissions(&name, fs::Permissions::from_mode(0o700)).unwrap();
     let script = next_commands(&name, Path::new("team's policies"), false);
     let result = Command::new("/bin/sh")
         .args(["-ec", &script])
         .output()
         .unwrap();
-    assert!(result.status.success());
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
     assert_eq!(
         String::from_utf8(result.stdout).unwrap(),
-        "list -- team's policies\nrender team's policies/starter.policy\n"
+        "[list]\n[--]\n[team's policies]\n[render]\n[team's policies/starter.policy]\n"
     );
     fs::create_dir(fixture.0.join("subdir")).unwrap();
     let output = fixture.0.join("subdir/../new.policy");

@@ -32,6 +32,7 @@ netguard validate @api
 - [정책 문법, 커널 차단 로그와 테스트](docs/usage.ko.md)
 - [systemd 서비스](docs/systemd/native.ko.md) · [Docker Compose와 systemd](docs/systemd/compose.ko.md) · [rootless Docker](docs/systemd/rootless-docker.ko.md)
 - [AppArmor와 systemd](docs/apparmor/native.ko.md) · [AppArmor와 Docker Compose](docs/apparmor/compose.ko.md)
+- [SELinux와 Docker Compose](docs/selinux/compose.ko.md)
 
 ## 라이선스
 
