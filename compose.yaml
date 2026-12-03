@@ -1,0 +1,57 @@
+x-restricted: &restricted
+  cap_drop: [ALL]
+  read_only: true
+  security_opt:
+    - no-new-privileges:true
+
+services:
+  guard:
+    <<: *restricted
+    build: .
+    cap_add: [NET_ADMIN]
+    tmpfs:
+      - /tmp
+      - /run
+    command: [guard, /etc/netguard/client.policy]
+    volumes:
+      - ${NETGUARD_POLICY_DIR:-./demo}:/etc/netguard:ro
+    healthcheck:
+      test: [CMD, netguard, status, /etc/netguard/client.policy]
+      interval: 2s
+      timeout: 3s
+      retries: 5
+    networks:
+      lab:
+        ipv4_address: 192.0.2.3
+
+  app:
+    <<: *restricted
+    image: busybox:1.37.0@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec
+    user: "65534:65534"
+    network_mode: service:guard
+    depends_on:
+      guard:
+        condition: service_healthy
+    command: [sleep, infinity]
+
+  upstream:
+    <<: *restricted
+    image: busybox:1.37.0@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec
+    user: "65534:65534"
+    tmpfs: [/tmp]
+    command: [sh, -ec, "echo ready >/tmp/index.html && httpd -p 8080 -h /tmp && exec httpd -f -p 8081 -h /tmp"]
+    healthcheck:
+      test: [CMD-SHELL, "wget -qO- http://127.0.0.1:8080/ && wget -qO- http://127.0.0.1:8081/"]
+      interval: 2s
+      timeout: 3s
+      retries: 5
+    networks:
+      lab:
+        ipv4_address: 192.0.2.2
+
+networks:
+  lab:
+    internal: true
+    ipam:
+      config:
+        - subnet: 192.0.2.0/28

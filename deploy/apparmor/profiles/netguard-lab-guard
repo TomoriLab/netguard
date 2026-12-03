@@ -1,0 +1,34 @@
+abi <abi/4.0>,
+include <tunables/global>
+
+# This named profile is selected explicitly by the service manager.
+profile netguard-lab-guard {
+    /opt/netguard-native-demo/netguard mrix,
+    /opt/netguard-native-demo/group.policy r,
+    /{,usr/}{bin,sbin}/nft mrix,
+
+    /etc/ld.so.cache r,
+    # Map the distribution loader and shared objects in system library directories.
+    /{,usr/}lib{,32,64}/{,@{multiarch}/,*-linux-musl/}{ld-linux*,ld-musl-*,ld64,libc.musl-*}.so.[0-9]* mr,
+    /{,usr/}lib/*-linux-musl/libc.so mr,
+    /{,usr/}lib{,32,64}/{,@{multiarch}/,*-linux-musl/}lib{bsd,c,edit,gcc_s,gmp,jansson,md,mnl,ncurses*,nftables,nftnl,readline,tinfo,xtables}.so{,.[0-9]*} mr,
+    /usr/share/iproute2/{group,rt_realms} r,
+    owner /proc/@{pid}/{maps,status,uid_map} r,
+    owner /proc/@{pid}/attr/{,apparmor/}current r,
+
+    # Kernel capabilities and the systemd network namespace both restrict nft.
+    capability net_admin,
+    network netlink raw,
+
+    # The native unit receives readiness through its pathname notify socket.
+    # Some kernels mediate AF_UNIX at the socket type level.
+    network unix dgram,
+    network unix stream,
+    unix (create) type=dgram,
+    /run/systemd/notify w,
+    /run/systemd/journal/stdout rw,
+    /dev/null rw,
+
+    signal (receive) peer=unconfined,
+    signal (send, receive) set=(chld) peer=netguard-lab-guard,
+}

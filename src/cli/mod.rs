@@ -1,0 +1,74 @@
+mod generate;
+mod help;
+
+use crate::{Result, apparmor, enforcement, network_policy, policy_store};
+use std::env;
+
+pub(crate) fn run() -> Result<()> {
+    let args: Vec<_> = env::args().skip(1).collect();
+    let Some((command, rest)) = args.split_first() else {
+        return help::show(&[]);
+    };
+    if command == "help" {
+        return help::show(rest);
+    }
+    if matches!(args.last().map(String::as_str), Some("--help" | "-h"))
+        && !args.iter().any(|s| s == "--")
+    {
+        return help::show(&args[..args.len() - 1]);
+    }
+    if matches!(args.as_slice(), [arg] if arg == "--version") {
+        println!("netguard {}", env!("CARGO_PKG_VERSION"));
+        return Ok(());
+    }
+    match args.as_slice() {
+        [action, args @ ..] if action == "init" => return policy_store::files::run(args),
+        [action, args @ ..] if action == "validate" && !args.is_empty() => {
+            let mut invalid = 0;
+            for path in args {
+                match policy_store::resolve(path).and_then(|path| network_policy::compile(&path)) {
+                    Ok(_) => println!("valid: {path}"),
+                    Err(error) => {
+                        eprintln!("{error}");
+                        invalid += 1;
+                    }
+                }
+            }
+            if invalid != 0 {
+                return Err(format!("{invalid} invalid policy file(s)").into());
+            }
+            return Ok(());
+        }
+        [action, args @ ..] if action == "generate" => return generate::emit(args),
+        [action, flag] if action == "list" && flag == "--live" => {
+            return enforcement::nft::list();
+        }
+        [action, flag, rest @ ..] if action == "list" && flag == "--apparmor" => {
+            return policy_store::apparmor_inventory::list(rest);
+        }
+        [action, rest @ ..] if action == "list" => return policy_store::inventory::list(rest),
+        [action, profile] if action == "lsm-status" => return apparmor::require_profile(profile),
+        [action, rest @ ..] if action == "doctor" => {
+            let paths = rest
+                .iter()
+                .map(|arg| policy_store::resolve(arg))
+                .collect::<Result<Vec<_>>>()?;
+            return enforcement::doctor::run(&paths);
+        }
+        _ => {}
+    }
+    let [action, path] = args.as_slice() else {
+        return Err(help::usage_error(command));
+    };
+    match action.as_str() {
+        "render" => {
+            print!(
+                "{}",
+                network_policy::compile(&policy_store::resolve(path)?)?
+            );
+            Ok(())
+        }
+        "guard" | "apply" | "status" | "check" => enforcement::execute(action, path),
+        _ => Err(help::usage_error(command)),
+    }
+}

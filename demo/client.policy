@@ -1,0 +1,5 @@
+input default drop
+output default drop
+output allow tcp 192.0.2.2 8080
+input log-drops
+output log-drops

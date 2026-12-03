@@ -1,0 +1,19 @@
+[Unit]
+Description=NetGuard Compose deployment %i
+Requires=docker.service
+After=docker.service
+PartOf=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+Environment=NETGUARD_PROJECT_DIR=/opt/netguard
+Environment=NETGUARD_POLICY_DIR=/etc/netguard
+EnvironmentFile=-/etc/netguard/instances/%i.env
+ExecStart=/usr/bin/docker --host unix:///run/docker.sock compose --project-name netguard-%i -f ${NETGUARD_PROJECT_DIR}/compose.yaml -f ${NETGUARD_PROJECT_DIR}/compose.release.yaml up --no-build --pull never --wait --wait-timeout 75
+ExecStopPost=/usr/bin/docker --host unix:///run/docker.sock compose --project-name netguard-%i -f ${NETGUARD_PROJECT_DIR}/compose.yaml -f ${NETGUARD_PROJECT_DIR}/compose.release.yaml down --timeout 5
+TimeoutStartSec=120
+TimeoutStopSec=60
+
+[Install]
+WantedBy=multi-user.target

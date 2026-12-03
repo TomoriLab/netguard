@@ -1,0 +1,34 @@
+x-restricted: &restricted
+  image: ${NETGUARD_BUSYBOX_IMAGE:-busybox:1.37.0@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec}
+  cap_drop: [ALL]
+  stop_grace_period: 1s
+  read_only: true
+  user: "65534:65534"
+  security_opt: ["no-new-privileges:true"]
+
+services:
+  anchor:
+    <<: *restricted
+    command: [sleep, infinity]
+    networks: [lab]
+
+  upstream:
+    <<: *restricted
+    tmpfs: [/tmp]
+    command: [sh, -ec, "echo ready >/tmp/index.html && httpd -p 8080 -h /tmp && exec httpd -f -p 8081 -h /tmp"]
+    healthcheck:
+      test: [CMD-SHELL, "wget -qO- http://127.0.0.1:8080/ && wget -qO- http://127.0.0.1:8081/"]
+      interval: 1s
+      timeout: 2s
+      retries: 10
+    networks: [lab]
+
+  app:
+    <<: *restricted
+    profiles: [protected]
+    network_mode: service:anchor
+    command: [sleep, infinity]
+
+networks:
+  lab:
+    internal: true

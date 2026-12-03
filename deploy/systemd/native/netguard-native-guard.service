@@ -1,0 +1,11 @@
+[Unit]
+Description=NetGuard native group firewall
+
+[Service]
+Type=notify
+NotifyAccess=main
+PrivateNetwork=yes
+ExecStart=/opt/netguard-native-demo/netguard guard /opt/netguard-native-demo/group.policy
+CapabilityBoundingSet=CAP_NET_ADMIN
+NoNewPrivileges=yes
+TimeoutStartSec=10s

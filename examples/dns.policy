@@ -1,0 +1,8 @@
+input default drop
+output default drop
+output allow udp 192.0.2.2 18553
+output allow udp 2001:db8::2/128 18553
+input allow neighbor-discovery
+output allow neighbor-discovery
+input log-drops
+output log-drops

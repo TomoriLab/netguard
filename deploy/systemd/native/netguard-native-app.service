@@ -1,0 +1,14 @@
+[Unit]
+Description=NetGuard protected native application
+BindsTo=netguard-native-guard.service
+After=netguard-native-guard.service
+PartOf=netguard-native-guard.service
+JoinsNamespaceOf=netguard-native-guard.service
+
+[Service]
+Type=exec
+PrivateNetwork=yes
+ExecStart=/usr/bin/python3 /opt/netguard-native-demo/echo-service.py
+DynamicUser=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=

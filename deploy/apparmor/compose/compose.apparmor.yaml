@@ -1,0 +1,18 @@
+services:
+  guard:
+    security_opt:
+      - apparmor=netguard-compose-guard-v1
+    environment:
+      NETGUARD_REQUIRE_APPARMOR: netguard-compose-guard-v1
+  app:
+    security_opt:
+      - apparmor=netguard-compose-app-v1
+    entrypoint: [/bin/sh, /opt/netguard/require-profile.sh, netguard-compose-app-v1]
+    volumes:
+      - ./deploy/apparmor/compose/require-profile.sh:/opt/netguard/require-profile.sh:ro
+  upstream:
+    security_opt:
+      - apparmor=netguard-compose-upstream-v1
+    entrypoint: [/bin/sh, /opt/netguard/require-profile.sh, netguard-compose-upstream-v1]
+    volumes:
+      - ./deploy/apparmor/compose/require-profile.sh:/opt/netguard/require-profile.sh:ro

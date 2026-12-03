@@ -1,0 +1,9 @@
+*
+!Cargo.toml
+!Cargo.lock
+!src/
+!src/**
+!deploy/
+!deploy/apparmor/
+!deploy/apparmor/profiles/
+!deploy/apparmor/profiles/**

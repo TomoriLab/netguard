@@ -1,0 +1,11 @@
+services:
+  guard:
+    build: !reset null
+    image: netguard-local/netguard:0.1.0
+    pull_policy: never
+  app:
+    image: netguard-local/busybox:1.37.0
+    pull_policy: never
+  upstream:
+    image: netguard-local/busybox:1.37.0
+    pull_policy: never

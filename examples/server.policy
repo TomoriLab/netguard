@@ -1,0 +1,5 @@
+input default drop
+input allow tcp 192.0.2.0/30 18103
+output default drop
+input log-drops
+output log-drops

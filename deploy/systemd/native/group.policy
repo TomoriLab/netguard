@@ -1,0 +1,7 @@
+input default drop
+output default drop
+input allow loopback
+output allow loopback
+input allow tcp 192.0.2.2 18080
+input log-drops
+output log-drops

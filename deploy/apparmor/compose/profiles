@@ -1,0 +1,51 @@
+abi <abi/3.0>,
+include <tunables/global>
+
+profile netguard-compose-guard-v1 {
+  signal (receive) set=(term,kill,int,hup),
+  @{PROC}/@{pid}/attr/{current,apparmor/current} r,
+  /dev/null rw,
+  /etc/ld.so.cache r,
+  /{,usr/}lib{,32,64}/**.so* mr,
+  signal (send,receive) peer=netguard-compose-guard-v1,
+  owner @{PROC}/@{pid}/{uid_map,status,maps} r,
+  capability net_admin,
+  network netlink raw,
+  /usr/local/bin/netguard mrix,
+  /usr/sbin/nft mrix,
+  /etc/netguard/*.policy r,
+  /etc/{protocols,services,nsswitch.conf} r,
+  /usr/share/nftables/** r,
+  /etc/iproute2/** r,
+  /usr/{lib,share}/iproute2/** r,
+}
+
+profile netguard-compose-app-v1 {
+  signal (receive) set=(term,kill,int,hup),
+  @{PROC}/@{pid}/attr/{current,apparmor/current} r,
+  /dev/null rw,
+  /etc/ld.so.cache r,
+  /{,usr/}lib{,32,64}/**.so* mr,
+  /bin/{ash,sh,busybox} mrix,
+  /opt/netguard/require-profile.sh r,
+  /etc/{hosts,nsswitch.conf,resolv.conf} r,
+  network inet stream,
+  signal (send,receive) peer=netguard-compose-app-v1,
+  /bin/{sleep,wget,cat} mrix,
+}
+
+profile netguard-compose-upstream-v1 {
+  signal (receive) set=(term,kill,int,hup),
+  @{PROC}/@{pid}/attr/{current,apparmor/current} r,
+  /dev/null rw,
+  /etc/ld.so.cache r,
+  /{,usr/}lib{,32,64}/**.so* mr,
+  /bin/{ash,sh,busybox} mrix,
+  /opt/netguard/require-profile.sh r,
+  /etc/{hosts,nsswitch.conf,resolv.conf} r,
+  network inet stream,
+  signal (send,receive) peer=netguard-compose-upstream-v1,
+  /bin/{httpd,wget,cat} mrix,
+  /tmp/ r,
+  /tmp/index.html rw,
+}

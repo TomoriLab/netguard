@@ -1,0 +1,27 @@
+abi <abi/4.0>,
+include <tunables/global>
+
+# This profile is for the Python 3 standard-library echo fixture.
+profile netguard-lab-echo {
+    /{,usr/}bin/python3{,.[0-9],.[0-9][0-9]} mrix,
+    /opt/netguard-native-demo/echo-service.py r,
+    /etc/ld.so.cache r,
+    # Map the distribution loader and shared objects in system library directories.
+    /{,usr/}lib{,32,64}/{,@{multiarch}/,*-linux-musl/}{ld-linux*,ld-musl-*,ld64,libc.musl-*}.so.[0-9]* mr,
+    /{,usr/}lib/*-linux-musl/libc.so mr,
+    /{,usr/}lib{,32,64}/{,@{multiarch}/,*-linux-musl/}lib{c,expat,m,python3.[0-9]*,z}.so{,.[0-9]*} mr,
+    /usr/lib{,64}/python3.{[0-9],[0-9][0-9]}/{,**/} r,
+    /usr/lib{,64}/python3.{[0-9],[0-9][0-9]}/**.{py,pyc} r,
+    /usr/lib{,64}/python3.{[0-9],[0-9][0-9]}/lib-dynload/{_socket,select,math,fcntl}.*.so mr,
+    /usr/lib/locale/{locale-archive,C.utf8/**} r,
+    /usr/lib{,64}/{,@{multiarch}/}gconv/gconv-modules.cache r,
+    /usr/share/zoneinfo/** r,
+    owner /proc/@{pid}/attr/{,apparmor/}current r,
+
+    # The echo process listens on IPv4 TCP. NetGuard selects its reachable ports.
+    network inet stream,
+    network unix stream,
+    /run/systemd/journal/stdout rw,
+    /dev/null rw,
+    signal (receive) peer=unconfined,
+}

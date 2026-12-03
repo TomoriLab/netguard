@@ -1,0 +1,118 @@
+use crate::Result;
+
+pub const TAGLINE: &str = "NetGuard™ — container network policy enforcement";
+const OVERVIEW: &str = "System policy store (default /etc/netguard)
+  sudo netguard init                  Create a starter policy in the system store
+  netguard list                       Show installed network policies
+  netguard validate @starter          Validate a named network policy offline
+
+Create and inspect
+  generate network|apparmor ...           Save with --name NAME, or use -o for a draft
+  render POLICY                           Preview the nftables transaction
+  list [--json] [DIR]                     Read a network policy directory
+  list --apparmor [--json] [DIR]          List stored AppArmor profiles
+  lsm-status PROFILE                      Check the current AppArmor label
+
+Operate in the target network namespace (host root)
+  doctor [POLICY]                         Check prerequisites and run a kernel dry-run
+  check POLICY                            Validate with nftables without applying
+  apply POLICY                            Replace the active NetGuard table once
+  status POLICY                           Compare the file to the live rules
+  list --live                             Show the actual NetGuard table
+  guard POLICY                            Apply and continuously reconcile
+
+Use @NAME to reference a network policy from the store. For local drafts, use netguard init ./policies.
+Run 'netguard help COMMAND' for usage. In the release directory, 'sudo ./demo.sh'
+tests allowed and blocked connections with a temporary Docker project.";
+
+fn command_help(name: &str) -> Result<&'static str> {
+    Ok(match name {
+        "init" => {
+            "init [DIR]\nCreate a default-deny starter policy. DIR defaults to /etc/netguard (or NETGUARD_POLICY_DIR). For a local draft, use init ./policies. Existing policies are preserved."
+        }
+        "list" => {
+            "list [--json] [DIR]\nList .policy files on disk, sorted by name, with validation results. Example: netguard list policies\nIf DIR is omitted, use NETGUARD_POLICY_DIR or /etc/netguard.\nlist --apparmor [--json] [DIR]  List stored AppArmor files.\nlist --live  Show the kernel table in the current namespace (host root)."
+        }
+        "generate" => super::generate::HELP,
+        "validate" => {
+            "validate POLICY [POLICY ...]\nCheck network policy files offline. No root, nftables or running services required.\nExample: netguard validate policies/*.policy"
+        }
+        "render" => {
+            "render POLICY\nPrint the nftables transaction for a network policy without changing the kernel."
+        }
+        "doctor" => {
+            "doctor [POLICY]\nPrint local capabilities and test whether the target kernel accepts the rules. Run as host root in the target network namespace."
+        }
+        "check" => {
+            "check POLICY\nAsk the target kernel to validate the transaction without applying it. Requires host root. Use validate for an offline syntax check."
+        }
+        "apply" => {
+            "apply POLICY\nReplace the NetGuard table once in the CURRENT network namespace. Requires host root. Use render to preview."
+        }
+        "guard" => {
+            "guard POLICY\nInstall, verify and continuously reconcile the policy in the CURRENT network namespace. Requires host root. Under systemd, sends READY=1 after verification."
+        }
+        "status" => {
+            "status POLICY\nCompare the file with the live NetGuard table in the current namespace. Requires host root. Exit 0 means they match."
+        }
+        "lsm-status" => {
+            "lsm-status PROFILE\nCheck whether the current process has the requested AppArmor profile in enforce mode."
+        }
+        _ => {
+            return Err(format!(
+                "unknown command '{name}'. Run 'netguard --help' for available commands."
+            )
+            .into());
+        }
+    })
+}
+
+pub fn show(path: &[String]) -> Result<()> {
+    let text = match path {
+        [] => format!("{TAGLINE}\n\n{OVERVIEW}"),
+        [name] => format!("Usage: netguard {}", command_help(name)?),
+        [cmd, opt] if cmd == "list" && opt == "--apparmor" => "Usage: netguard list --apparmor [--json] [DIR]\nShow stored AppArmor profiles. Use lsm-status PROFILE to check the current process label.".into(),
+        [cmd, family, role] if cmd == "generate" && family == "apparmor" && matches!(role.as_str(),"guard"|"echo"|"app") => format!("Usage: netguard {}",crate::apparmor::generate::USAGE),
+        [name, kind] if name == "generate" && kind == "network" => format!(
+            "Usage: netguard {}\n\nExample: netguard generate network --egress tcp 192.0.2.8 443 -o api.policy",
+            "generate network [--ingress|--egress tcp|udp ADDRESS[/PREFIX] PORT]... [--loopback] [--neighbor-discovery] [--no-log] [--name NAME | -o FILE]"
+        ),
+        [name, kind] if name == "generate" && kind == "apparmor" => format!(
+            "Usage: netguard {}\n\nExample: netguard generate apparmor app reader /usr/bin/cat --read /etc/app.conf -o reader.apparmor",
+            crate::apparmor::generate::USAGE
+        ),
+        _ => return Err("expected 'help COMMAND' or 'help generate network|apparmor'".into()),
+    };
+    let invoked = std::env::args().next().unwrap_or_else(|| "netguard".into());
+    let display = if invoked
+        .bytes()
+        .all(|c| c.is_ascii_alphanumeric() || b"_-/.".contains(&c))
+    {
+        invoked
+    } else {
+        format!("'{}'", invoked.replace('\'', "'\\''"))
+    };
+    let display = format!("{display} ");
+    let mut output = String::new();
+    let mut rest = text.as_str();
+    while let Some((before, after)) = rest.split_once("netguard ") {
+        output.push_str(before);
+        output.push_str(if before.ends_with('/') {
+            "netguard "
+        } else {
+            &display
+        });
+        rest = after;
+    }
+    println!("{output}{rest}");
+    Ok(())
+}
+
+pub fn usage_error(command: &str) -> Box<dyn std::error::Error> {
+    match command_help(command) {
+        Ok(_) => {
+            format!("invalid arguments for '{command}'. Run 'netguard help {command}'.").into()
+        }
+        Err(error) => error,
+    }
+}
