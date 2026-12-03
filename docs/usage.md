@@ -17,14 +17,34 @@ Open a successful [package workflow run](https://github.com/TomoriLab/netguard/a
 
 The package manager installs `/usr/bin/netguard` and its nftables dependency. Check the installed version with `/usr/bin/netguard --version`. The root-owned policy directory is `/etc/netguard`. To create the first policy, run `sudo netguard init`. To enforce it, start a guard in the target network namespace. Packaged examples are in `/usr/share/doc/netguard/examples/`. The DEB installs its copyright file at `/usr/share/doc/netguard/copyright` and supplemental notices in `/usr/share/netguard/licenses/`. The RPM installs notices in `/usr/share/licenses/netguard/`.
 
-### Start a systemd instance
+### Manage systemd services
 
-The DEB and RPM install two system service templates. The administrator starts an instance explicitly.
+The DEB and RPM install the systemd templates below. Use the instance name with the corresponding service type.
 
-| Instance | Prerequisites |
-| --- | --- |
-| [`netguard@NAME.service`](systemd/native.md) | A workload network namespace pinned at `/run/netns/NAME` and a root-owned policy at `/etc/netguard/NAME.policy`. |
-| [`netguard-compose@NAME.service`](systemd/compose.md) | Rootful Docker with the Compose plugin, the deployment's Compose files and locally loaded images. Set instance overrides in `/etc/netguard/instances/NAME.env`. |
+| Type | Instance | Prerequisites |
+| --- | --- | --- |
+| `netns` | [`netguard@NAME.service`](systemd/native.md) | A workload network namespace pinned at `/run/netns/NAME` and a root-owned policy at `/etc/netguard/NAME.policy`. |
+| `compose` | [`netguard-compose@NAME.service`](systemd/compose.md) | Rootful Docker with the Compose plugin, the deployment's Compose files and locally loaded images. Set instance overrides in `/etc/netguard/instances/NAME.env`. |
+
+`netguard service list` lists loaded or enabled instances. `status` shows the systemd state and boot enablement for one instance. Both commands support `--json`. `logs` reads that instance's service journal with the caller's journal permissions. Use `--follow` to watch new messages. For dropped packets, use the [kernel log](#kernel-logs-for-dropped-packets).
+
+```sh
+netguard service list --json
+netguard service status compose demo
+netguard service logs compose demo --follow
+```
+
+For a `netns` instance, use the policy name without the final `.policy` file extension. Compose names start with a lowercase ASCII letter or digit and may also contain hyphens and underscores.
+
+Host root can `start`, `stop`, `restart`, `enable` or `disable` an instance of a packaged template. `enable` and `disable` set boot behavior. Add `--now` to also start or stop the instance. If startup fails after enablement, the instance can remain enabled. Check both states with `netguard service status`.
+
+```sh
+sudo netguard service enable netns api --now
+sudo netguard service restart compose demo
+sudo netguard service disable netns api --now
+```
+
+Stopping a `netns` guard ends reconciliation. Its current rules stay in the namespace. Stopping a `compose` instance takes its Compose project down. Rootless Docker workloads use the [host-root guard](systemd/rootless-docker.md).
 
 ### Build from source
 
@@ -70,7 +90,7 @@ The offline archive also bundles BusyBox and Debian packages including nftables.
 For the Debian layer, list the exact source package names and versions in the built image. With matching Debian source repositories enabled, retrieve each required version using `apt-get source PACKAGE=VERSION`.
 
 ```sh
-docker run --rm --entrypoint dpkg-query netguard-local/netguard:0.1.0 \
+docker run --rm --entrypoint dpkg-query netguard-local/netguard:0.2.0 \
     -W -f='${source:Package}=${source:Version}\n' | sort -u
 ```
 
@@ -148,7 +168,7 @@ UID 0 or `NET_ADMIN` inside a rootless container is insufficient to enforce a Ne
 The offline rootful Docker demo uses an internal bridge on `192.0.2.0/28`. The commands below use an x86_64 image bundle. On AArch64, the bundle filename ends in `linux-arm64.tar.gz`.
 
 ```sh
-sudo docker --host unix:///run/docker.sock load -i dist/netguard-images-0.1.0-linux-amd64.tar.gz
+sudo docker --host unix:///run/docker.sock load -i dist/netguard-images-0.2.0-linux-amd64.tar.gz
 sudo docker --host unix:///run/docker.sock compose -p netguard-demo -f compose.yaml -f compose.release.yaml up --no-build --pull never --wait
 sudo docker --host unix:///run/docker.sock compose -p netguard-demo -f compose.yaml -f compose.release.yaml exec -T guard netguard list --live
 sudo docker --host unix:///run/docker.sock compose -p netguard-demo -f compose.yaml -f compose.release.yaml down

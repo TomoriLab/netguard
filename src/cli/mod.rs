@@ -1,5 +1,6 @@
 mod generate;
 mod help;
+mod service;
 
 use crate::{Result, apparmor, enforcement, network_policy, policy_store};
 use std::env;
@@ -15,13 +16,18 @@ pub(crate) fn run() -> Result<()> {
     if matches!(args.last().map(String::as_str), Some("--help" | "-h"))
         && !args.iter().any(|s| s == "--")
     {
-        return help::show(&args[..args.len() - 1]);
+        let path = &args[..args.len() - 1];
+        if matches!(path, [family, _, ..] if family == "service") {
+            return help::show(&path[..2]);
+        }
+        return help::show(path);
     }
     if matches!(args.as_slice(), [arg] if arg == "--version") {
         println!("netguard {}", env!("CARGO_PKG_VERSION"));
         return Ok(());
     }
     match args.as_slice() {
+        [action, args @ ..] if action == "service" => return service::run(args),
         [action, args @ ..] if action == "init" => return policy_store::files::run(args),
         [action, args @ ..] if action == "validate" && !args.is_empty() => {
             let mut invalid = 0;

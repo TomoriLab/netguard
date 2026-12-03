@@ -11,7 +11,7 @@ Compose 오버레이는 격리된 rootful Docker Compose 프로젝트에서 각 
 ```bash
 sudo docker --host unix:///run/docker.sock info --format '{{json .SecurityOptions}}'
 sudo apparmor_parser --replace deploy/apparmor/compose/profiles
-sudo docker --host unix:///run/docker.sock load -i dist/netguard-images-0.1.0-linux-amd64.tar.gz
+sudo docker --host unix:///run/docker.sock load -i dist/netguard-images-0.2.0-linux-amd64.tar.gz
 compose=(sudo docker --host unix:///run/docker.sock compose -p netguard-mac -f compose.yaml -f compose.release.yaml -f deploy/apparmor/compose/compose.apparmor.yaml)
 "${compose[@]}" up --no-build --pull never --wait
 "${compose[@]}" exec -T guard netguard lsm-status netguard-compose-guard-v1

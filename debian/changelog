@@ -1,3 +1,10 @@
+netguard (0.2.0-1) unstable; urgency=medium
+
+  * Add the netguard service commands for inspecting and managing packaged
+    network namespace and Compose instances through systemd.
+
+ -- Euiseo Cha <escha@zeroday0619.dev>  Fri, 04 Dec 2026 00:26:01 +0900
+
 netguard (0.1.0-5) unstable; urgency=medium
 
   * Ship opt-in systemd templates for named network namespaces and Docker

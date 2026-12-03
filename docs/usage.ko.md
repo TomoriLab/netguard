@@ -17,14 +17,34 @@ NetGuard는 네트워크 정책으로 컨테이너에 들어오고 나가는 트
 
 패키지 관리자가 `/usr/bin/netguard`와 의존 패키지인 nftables를 설치한다. 설치한 버전은 `/usr/bin/netguard --version`으로 확인한다. root 소유의 정책 디렉터리는 `/etc/netguard`다. 첫 정책은 `sudo netguard init`으로 만들고 대상 네트워크 네임스페이스에서 가드를 시작해 적용한다. 예제 정책은 `/usr/share/doc/netguard/examples/`에 있다. DEB의 저작권 파일은 `/usr/share/doc/netguard/copyright`에 있고 추가 고지는 `/usr/share/netguard/licenses/`에 있다. RPM의 고지는 `/usr/share/licenses/netguard/`에 있다.
 
-### systemd 인스턴스 시작
+### systemd 서비스 관리
 
-DEB와 RPM은 시스템 유닛 템플릿 두 개를 설치한다. 필요한 인스턴스는 관리자가 직접 시작한다.
+DEB와 RPM은 아래 systemd 유닛 템플릿을 설치한다. 서비스 유형과 인스턴스 이름을 함께 지정한다.
 
-| 인스턴스 | 준비할 항목 |
-| --- | --- |
-| [`netguard@NAME.service`](systemd/native.ko.md) | `/run/netns/NAME`에 고정한 워크로드 네트워크 네임스페이스와 root 소유 정책 `/etc/netguard/NAME.policy`. |
-| [`netguard-compose@NAME.service`](systemd/compose.ko.md) | Compose 플러그인이 있는 rootful Docker, 배포용 Compose 파일, 로컬 데몬에 적재한 이미지. 인스턴스별 설정은 `/etc/netguard/instances/NAME.env`에 둔다. |
+| 유형 | 인스턴스 | 준비할 항목 |
+| --- | --- | --- |
+| `netns` | [`netguard@NAME.service`](systemd/native.ko.md) | `/run/netns/NAME`에 고정한 워크로드 네트워크 네임스페이스와 root 소유 정책 `/etc/netguard/NAME.policy`. |
+| `compose` | [`netguard-compose@NAME.service`](systemd/compose.ko.md) | Compose 플러그인이 있는 rootful Docker, 배포용 Compose 파일, 로컬 데몬에 적재한 이미지. 인스턴스별 설정은 `/etc/netguard/instances/NAME.env`에 둔다. |
+
+`netguard service list`는 systemd가 로드했거나 부팅 시 자동 시작하도록 설정된 인스턴스를 표시한다. `status`는 한 인스턴스의 systemd 상태와 자동 시작 여부를 보여준다. 두 명령 모두 `--json`을 지원한다. `logs`는 호출자의 저널 읽기 권한으로 해당 서비스의 기록을 조회한다. 새 메시지를 계속 보려면 `--follow`를 붙인다. 차단된 패킷은 [커널 로그](#차단-패킷의-커널-로그)에서 확인한다.
+
+```sh
+netguard service list --json
+netguard service status compose demo
+netguard service logs compose demo --follow
+```
+
+`netns` 인스턴스 이름은 정책 파일명에서 마지막 `.policy` 확장자를 뺀 이름이다. Compose 이름은 소문자 ASCII 영문자나 숫자로 시작하며 붙임표와 밑줄도 사용할 수 있다.
+
+호스트 root는 패키지 템플릿의 인스턴스에 `start`, `stop`, `restart`, `enable`, `disable`을 실행할 수 있다. `enable`과 `disable`은 부팅 시 자동 시작 여부를 설정한다. 지금 시작하거나 중지하려면 `--now`를 붙인다. 자동 시작 설정 후 기동에 실패하면 자동 시작 설정은 유지될 수 있다. `netguard service status`로 두 상태를 확인한다.
+
+```sh
+sudo netguard service enable netns api --now
+sudo netguard service restart compose demo
+sudo netguard service disable netns api --now
+```
+
+`netns` 가드를 중지하면 규칙 점검과 복구가 멈추고 현재 규칙은 네임스페이스에 남는다. `compose` 인스턴스를 중지하면 해당 Compose 프로젝트가 내려간다. rootless Docker 워크로드의 정책은 [호스트 root 가드](systemd/rootless-docker.ko.md)가 집행한다.
 
 ### 소스에서 빌드
 
@@ -70,7 +90,7 @@ sudo ./demo.sh
 Debian 구성 요소는 아래 명령으로 빌드한 이미지의 소스 패키지 이름과 버전을 확인한다. 같은 버전을 보관하는 Debian 소스 저장소를 활성화한 뒤 `apt-get source PACKAGE=VERSION`으로 필요한 버전을 받는다.
 
 ```sh
-docker run --rm --entrypoint dpkg-query netguard-local/netguard:0.1.0 \
+docker run --rm --entrypoint dpkg-query netguard-local/netguard:0.2.0 \
     -W -f='${source:Package}=${source:Version}\n' | sort -u
 ```
 
@@ -148,7 +168,7 @@ rootless 컨테이너의 UID 0 또는 NET_ADMIN만으로는 NetGuard를 집행�
 rootful Docker 오프라인 데모는 내부 전용 브리지 `192.0.2.0/28`을 사용한다. 아래는 x86_64 예시다. AArch64에서 빌드한 이미지 묶음의 파일명은 `linux-arm64.tar.gz`로 끝난다.
 
 ```sh
-sudo docker --host unix:///run/docker.sock load -i dist/netguard-images-0.1.0-linux-amd64.tar.gz
+sudo docker --host unix:///run/docker.sock load -i dist/netguard-images-0.2.0-linux-amd64.tar.gz
 sudo docker --host unix:///run/docker.sock compose -p netguard-demo -f compose.yaml -f compose.release.yaml up --no-build --pull never --wait
 sudo docker --host unix:///run/docker.sock compose -p netguard-demo -f compose.yaml -f compose.release.yaml exec -T guard netguard list --live
 sudo docker --host unix:///run/docker.sock compose -p netguard-demo -f compose.yaml -f compose.release.yaml down

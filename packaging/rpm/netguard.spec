@@ -1,6 +1,6 @@
 Name:           netguard
-Version:        0.1.0
-Release:        5%{?dist}
+Version:        0.2.0
+Release:        1%{?dist}
 Summary:        Container network policy enforcement for Linux
 
 License:        GPL-2.0-only
@@ -72,6 +72,9 @@ fi
 %{_datadir}/netguard
 
 %changelog
+* Fri Dec 04 2026 Tomori Lab - 0.2.0-1
+- Add CLI control for packaged systemd service instances.
+
 * Thu Dec 03 2026 Tomori Lab - 0.1.0-5
 - Ship opt-in systemd templates and native and rootless workload examples.
 - Stop loaded instances of the packaged templates on final removal.

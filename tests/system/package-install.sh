@@ -53,6 +53,12 @@ grep -Fq 'libstd-' "$license_dir/rust/provenance.txt"
 test "$(command -v netguard)" = /usr/bin/netguard
 test "$(netguard --version)" = "netguard $version"
 command -v nft
+netguard service stop netns example --help | grep -Fq 'rules in place'
+# These install-test containers have no running system manager.
+if netguard service list --json; then
+    echo 'Unexpected service inventory without a system manager' >&2
+    exit 1
+fi
 units=/usr/lib/systemd/system
 (cd "$units" && sha256sum -c /reference/systemd.sha256)
 for example in native/netguard-native-guard.service native/netguard-native-app.service rootless-workload/enter-guard.py; do

@@ -1,5 +1,5 @@
 use super::{DEFAULT_DIR, policy_dir};
-use crate::Result;
+use crate::{Result, output::quoted};
 use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -92,20 +92,6 @@ fn inventory(directory: &Path, include_legacy: bool) -> Result<Vec<Entry>> {
     }
     entries.sort_by(|first, second| (&first.name, &first.path).cmp(&(&second.name, &second.path)));
     Ok(entries)
-}
-
-pub(crate) fn quoted(value: &str) -> String {
-    let mut out = String::from("\"");
-    for c in value.chars() {
-        match c {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            c if c.is_control() => write!(out, "\\u{:04x}", c as u32).unwrap(),
-            c => out.push(c),
-        }
-    }
-    out.push('"');
-    out
 }
 
 fn render(directory: &str, entries: &[Entry], json: bool) -> String {
