@@ -6,7 +6,7 @@ use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-const NONBLOCK: i32 = 0o4000;
+use crate::linux_open::NONBLOCK;
 // Bound reads of foreign drop-ins before deciding whether NetGuard owns their contents.
 const MAX_FILE_BYTES: u64 = 2048;
 static SEQUENCE: AtomicU64 = AtomicU64::new(0);

@@ -1,6 +1,7 @@
 mod file;
 
 use super::Target;
+use crate::linux_open::{DIRECTORY, NOFOLLOW};
 use crate::{Result, trusted_path};
 use std::fs::{self, File};
 use std::io::{ErrorKind, Result as IoResult};
@@ -10,8 +11,6 @@ use std::path::{Path, PathBuf};
 
 const SYSTEM_DIR: &str = "/etc/systemd/system";
 const FILENAME: &str = "50-netguard.conf";
-const NOFOLLOW: i32 = 0o400000;
-const DIRECTORY: i32 = 0o200000;
 const MAX_DESCRIPTION: usize = 256;
 
 unsafe extern "C" {

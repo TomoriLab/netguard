@@ -1,6 +1,7 @@
 mod docker;
 mod watch;
 
+use crate::linux_open::{NOFOLLOW, NONBLOCK};
 use crate::{Result, enforcement, profile_name, trusted_path};
 use docker::DockerTarget;
 use std::ffi::{c_int, c_ulong};
@@ -12,8 +13,6 @@ use std::path::Path;
 
 const CLONE_NEWNET: c_int = 0x40000000;
 const NS_GET_NSTYPE: c_ulong = 0xb703;
-const O_NOFOLLOW: c_int = 0o400000;
-const O_NONBLOCK: c_int = 0o4000;
 
 unsafe extern "C" {
     fn setns(fd: c_int, nstype: c_int) -> c_int;
@@ -103,7 +102,7 @@ fn named_namespace(name: &str) -> Result<File> {
     let path = directory.join(name);
     Ok(OpenOptions::new()
         .read(true)
-        .custom_flags(O_NOFOLLOW | O_NONBLOCK)
+        .custom_flags(NOFOLLOW | NONBLOCK)
         .open(&path)
         .map_err(|e| {
             format!(

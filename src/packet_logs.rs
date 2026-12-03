@@ -1,4 +1,4 @@
-use crate::Result;
+use crate::{Result, linux_open::NONBLOCK};
 use std::collections::VecDeque;
 use std::fs::{File, OpenOptions};
 use std::io::{self, Read, Seek, SeekFrom, Write};
@@ -9,7 +9,7 @@ const DEFAULT_LINES: usize = 50;
 const MAX_LINES: usize = 1000;
 // Linux uses major 1, minor 11 for the printk device.
 const KMSG_DEVICE: u64 = (1 << 8) | 11;
-const O_NONBLOCK: i32 = 0o4000;
+
 const F_SETFL: i32 = 4;
 
 unsafe extern "C" {
@@ -91,7 +91,7 @@ fn packet(record: &[u8], direction: Option<Direction>) -> Option<String> {
 fn open_ring() -> Result<File> {
     let device = OpenOptions::new()
         .read(true)
-        .custom_flags(O_NONBLOCK)
+        .custom_flags(NONBLOCK)
         .open("/dev/kmsg")
         .map_err(|e| format!("cannot read /dev/kmsg: {e} (requires host kernel log access)"))?;
     let info = device.metadata()?;

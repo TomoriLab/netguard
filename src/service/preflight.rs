@@ -72,7 +72,7 @@ fn open_config(path: &Path) -> Result<File> {
     // Nonblocking open also avoids waiting on a FIFO if an administrator replaces the file.
     let file = fs::OpenOptions::new()
         .read(true)
-        .custom_flags(0o4000)
+        .custom_flags(crate::linux_open::NONBLOCK)
         .open(path)?;
     let actual = file.metadata()?;
     if (actual.dev(), actual.ino()) != (expected.dev(), expected.ino()) {

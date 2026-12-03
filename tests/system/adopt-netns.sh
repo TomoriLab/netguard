@@ -12,6 +12,7 @@ mkdir -m755 "$NETGUARD_POLICY_DIR"
 "$binary" generate network --egress tcp 192.0.2.1 8080 --name client
 ip netns add workload
 ip netns attach pid-one 1
+ln -s workload /run/netns/alias
 ip link add peer0 type veth peer name client0 netns workload
 ip addr add 192.0.2.1/30 dev peer0
 ip link set peer0 up
@@ -84,6 +85,7 @@ refuse unshare --user --map-root-user "${adopt[@]}" --apply 2>/run/authority.err
 grep -F 'host root' /run/authority.err
 refuse "$binary" adopt netns workload --policy "$NETGUARD_POLICY_DIR/client.policy"
 refuse "$binary" adopt netns pid-one --policy @client --check
+refuse "$binary" adopt netns alias --policy @client --check
 "${adopt[@]}"
 "${adopt[@]}" --check
 refuse "${adopt[@]}" --status

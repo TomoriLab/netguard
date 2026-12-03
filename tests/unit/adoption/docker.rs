@@ -88,13 +88,13 @@ fn inspection_requires_live_separate_container_network_and_valid_identity() {
 
 #[test]
 fn query_returns_after_stdout_closes_and_rejects_oversize_responses() {
-    let mut echo = system_command::trusted(&["/usr/bin/printf", "/bin/printf"]).unwrap();
+    let mut echo = Command::new("/usr/bin/printf");
     assert_eq!(
         query(echo.arg("%s").arg("hello"), "fixture").unwrap(),
         "hello"
     );
     assert!(query(echo.arg("ignored"), "fixture").is_ok());
-    let mut large = system_command::trusted(&["/usr/bin/printf", "/bin/printf"]).unwrap();
+    let mut large = Command::new("/usr/bin/printf");
     assert!(
         query(large.arg("%20000s").arg(""), "fixture")
             .unwrap_err()
