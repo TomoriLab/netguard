@@ -51,10 +51,16 @@ fn named_store_marks_links_invalid_while_custom_listings_stay_compatible() {
     let named = read_entries(&dir, true).unwrap();
     fs::remove_dir_all(&dir).unwrap();
 
-    assert_eq!(custom[0].name, "alias.policy");
-    assert!(custom[0].error.is_none());
-    assert_eq!(named[0].name, "alias.policy");
-    assert!(named[0].error.is_some());
+    let custom_alias = custom
+        .iter()
+        .find(|entry| entry.name == "alias.policy")
+        .unwrap();
+    assert!(custom_alias.error.is_none());
+    let named_alias = named
+        .iter()
+        .find(|entry| entry.name == "alias.policy")
+        .unwrap();
+    assert!(named_alias.error.is_some());
 }
 
 #[test]
