@@ -1,0 +1,15 @@
+#!/usr/bin/make -f
+
+export CARGO_TARGET_DIR = $(CURDIR)/debian/cargo-build
+
+%:
+	dh $@
+
+override_dh_auto_build:
+	cargo build --release --locked --offline
+
+override_dh_auto_test:
+	cargo test --all-targets --locked --offline
+
+override_dh_auto_install:
+	install -Dm0755 "$(CARGO_TARGET_DIR)/release/netguard" debian/netguard/usr/bin/netguard

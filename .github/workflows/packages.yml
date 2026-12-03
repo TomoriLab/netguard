@@ -1,0 +1,92 @@
+name: Linux packages
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  DEBIAN_IMAGE: docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
+  UBUNTU_IMAGE: docker.io/library/ubuntu:26.04@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd
+  ALMA_IMAGE: docker.io/library/almalinux:10.3@sha256:ccf217024b3d5e268cc208d1edb384a1edee6359370cf6ea1ecbc42254e57375
+
+jobs:
+  packages:
+    name: Build and install ${{ matrix.format }} (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        format: [deb, rpm]
+        arch: [x86_64, aarch64]
+        include:
+          - arch: x86_64
+            runner: ubuntu-26.04
+          - arch: aarch64
+            runner: ubuntu-26.04-arm
+    steps:
+      - name: Check out NetGuard
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Prepare the source archive
+        env:
+          EXPECTED_ARCH: ${{ matrix.arch }}
+        run: |
+          test "$(uname -m)" = "$EXPECTED_ARCH"
+          version=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["package"]["version"])')
+          echo "PACKAGE_VERSION=$version" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/netguard-source" "$RUNNER_TEMP/packages"
+          git archive --format=tar.gz --prefix="netguard-$version/" \
+            --output="$RUNNER_TEMP/netguard-source/netguard-$version.tar.gz" HEAD
+      - name: Build the Debian package on Debian 13
+        if: matrix.format == 'deb'
+        run: |
+          docker run --rm -i -e PACKAGE_VERSION -e DEBIAN_FRONTEND=noninteractive \
+            -v "$RUNNER_TEMP/netguard-source:/source:ro" -v "$RUNNER_TEMP/packages:/output" \
+            "$DEBIAN_IMAGE" bash -euo pipefail <<'BUILD'
+          apt-get update
+          apt-get install -y --no-install-recommends build-essential debhelper cargo rustc
+          mkdir /build
+          cd /build
+          tar -xzf "/source/netguard-$PACKAGE_VERSION.tar.gz"
+          cd "netguard-$PACKAGE_VERSION"
+          dpkg-buildpackage -b -us -uc
+          install -m 0644 ../netguard_*_"$(dpkg --print-architecture)".deb /output/
+          BUILD
+      - name: Build the RPM on AlmaLinux 10.3
+        if: matrix.format == 'rpm'
+        run: |
+          docker run --rm -i -e PACKAGE_VERSION \
+            -v "$RUNNER_TEMP/netguard-source:/source:ro" -v "$RUNNER_TEMP/packages:/output" \
+            "$ALMA_IMAGE" bash -euo pipefail <<'BUILD'
+          dnf install -y --setopt=install_weak_deps=False rpm-build redhat-rpm-config cargo rust gcc gzip tar
+          tar -xOf "/source/netguard-$PACKAGE_VERSION.tar.gz" "netguard-$PACKAGE_VERSION/packaging/rpm/netguard.spec" > /tmp/netguard.spec
+          rpmbuild -bb --define '_topdir /build' --define '_sourcedir /source' /tmp/netguard.spec
+          arch=$(rpm --eval '%{_arch}')
+          install -m 0644 /build/RPMS/"$arch"/netguard-"$PACKAGE_VERSION"-*."$arch".rpm /output/
+          BUILD
+      - name: Install and remove the Debian package on Debian 13 and Ubuntu 26.04 LTS
+        if: matrix.format == 'deb'
+        run: |
+          for image in "$DEBIAN_IMAGE" "$UBUNTU_IMAGE"; do
+            docker run --rm -i -e DEBIAN_FRONTEND=noninteractive \
+              -v "$RUNNER_TEMP/packages:/packages:ro" "$image" \
+              bash -s -- deb "$PACKAGE_VERSION" < tests/system/package-install.sh
+          done
+      - name: Install and remove the RPM on AlmaLinux 10.3
+        if: matrix.format == 'rpm'
+        run: |
+          docker run --rm -i -v "$RUNNER_TEMP/packages:/packages:ro" "$ALMA_IMAGE" \
+            bash -s -- rpm "$PACKAGE_VERSION" < tests/system/package-install.sh
+      - name: Upload the tested package
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: netguard-${{ matrix.format }}-${{ matrix.arch }}
+          path: ${{ runner.temp }}/packages/*.${{ matrix.format }}
+          if-no-files-found: error

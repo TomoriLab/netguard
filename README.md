@@ -8,6 +8,8 @@ NetGuard applies ingress and egress rules with nftables inside a container’s n
 
 ## Install
 
+For Debian 13, Ubuntu 26.04 LTS and AlmaLinux 10.3, download the package for your architecture from a successful [package workflow run](https://github.com/TomoriLab/netguard/actions/workflows/packages.yml). The [installation guide](docs/usage.md#install) includes the APT and DNF commands.
+
 Build from the source directory on Linux with a Rust toolchain that supports the 2024 edition. Live enforcement requires the `nft` command.
 
 ```sh

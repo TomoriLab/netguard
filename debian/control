@@ -1,0 +1,16 @@
+Source: netguard
+Section: net
+Priority: optional
+Maintainer: Euiseo Cha <escha@zeroday0619.dev>
+Build-Depends: debhelper-compat (= 13), cargo (>= 1.85), rustc (>= 1.85)
+Standards-Version: 4.7.4
+Rules-Requires-Root: no
+Homepage: https://github.com/TomoriLab/netguard
+
+Package: netguard
+Architecture: linux-any
+Depends: ${shlibs:Depends}, ${misc:Depends}, nftables
+Description: container network policy enforcement for Linux
+ NetGuard generates, validates and applies ingress and egress policies
+ using nftables in a workload's network namespace. A host administrator
+ can also enforce policies for rootless Docker workloads.

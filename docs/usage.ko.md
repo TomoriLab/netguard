@@ -8,6 +8,17 @@ NetGuard는 네트워크 정책으로 컨테이너에 들어오고 나가는 트
 
 ## 설치
 
+[패키지 워크플로](https://github.com/TomoriLab/netguard/actions/workflows/packages.yml)에서 설치할 커밋의 성공한 실행을 연다. **Artifacts**에서 배포판과 아키텍처에 맞는 압축 파일을 내려받아 푼다. 예를 들어 ARM64 Ubuntu에서는 `netguard-deb-aarch64`를 선택한다. 패키지 파일이 있는 디렉터리에서 해당 명령을 실행한다.
+
+| 배포판 | 설치 명령 |
+| --- | --- |
+| Debian 13 또는 Ubuntu 26.04 LTS | `sudo apt install ./netguard_*_$(dpkg --print-architecture).deb` |
+| AlmaLinux 10.3 | `sudo dnf install ./netguard-[0-9]*.$(uname -m).rpm` |
+
+패키지 관리자가 `/usr/bin/netguard`와 의존 패키지인 nftables를 설치한다. 설치한 버전은 `/usr/bin/netguard --version`으로 확인한다. root 소유의 정책 디렉터리는 `/etc/netguard`다. 첫 정책은 `sudo netguard init`으로 만들고 대상 네트워크 네임스페이스에서 가드를 시작해 적용한다. 예제 정책은 `/usr/share/doc/netguard/examples/`에 있다.
+
+### 소스에서 빌드
+
 Linux에서 Rust 2024 에디션을 지원하는 툴체인으로 빌드한다. WSL에서는 Linux 파일시스템에 체크아웃한다. 실행 파일 이름은 `netguard`다. 정책을 집행할 호스트에는 nftables의 `nft`가 필요하다. `NETGUARD_NFT`로 실행 파일을 지정할 때는 신뢰하는 ELF 바이너리를 사용한다. 해당 파일과 경로의 모든 디렉터리는 root 소유이고 다른 사용자가 쓸 수 없어야 한다. NetGuard는 제한된 환경 변수를 전달해 `nft`를 실행한다. 관리자는 직접 지정한 바이너리의 동적 로더와 공유 라이브러리, 내장 라이브러리 검색 경로도 신뢰할 수 있는지 확인해야 한다.
 
 ```sh

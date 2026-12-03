@@ -8,6 +8,17 @@ Run the build and test commands in this guide from the repository root.
 
 ## Install
 
+Open a successful [package workflow run](https://github.com/TomoriLab/netguard/actions/workflows/packages.yml) for the revision you want. Under **Artifacts**, download the archive for your distribution and architecture (for example, `netguard-deb-aarch64` or `netguard-rpm-x86_64`) and extract it. Run the matching command in the extracted package directory.
+
+| Distribution | Install |
+| --- | --- |
+| Debian 13 or Ubuntu 26.04 LTS | `sudo apt install ./netguard_*_$(dpkg --print-architecture).deb` |
+| AlmaLinux 10.3 | `sudo dnf install ./netguard-[0-9]*.$(uname -m).rpm` |
+
+The package manager installs `/usr/bin/netguard` and its nftables dependency. Check the installed version with `/usr/bin/netguard --version`. The root-owned policy directory is `/etc/netguard`. To create the first policy, run `sudo netguard init`. To enforce it, start a guard in the target network namespace. Packaged examples are in `/usr/share/doc/netguard/examples/`.
+
+### Build from source
+
 On Linux, use a Rust toolchain that supports the 2024 edition. On WSL, check out the source on the Linux filesystem. The executable is named `netguard`. The host that enforces policies needs the nftables `nft` command. If `NETGUARD_NFT` selects a custom executable, it must be a trusted ELF binary. The binary and every directory in its path must be owned by root and not writable by other users. NetGuard invokes `nft` with a restricted environment. The administrator must also trust the custom binary’s dynamic loader and shared libraries, including any embedded library search paths.
 
 ```sh
