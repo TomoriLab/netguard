@@ -11,6 +11,9 @@ profile netguard-compose-guard-v1 {
   owner @{PROC}/@{pid}/{uid_map,status,maps} r,
   capability net_admin,
   network netlink raw,
+  # The guard exchanges child startup status over a private socket pair.
+  unix (create) type=seqpacket,
+  unix (send,receive) type=seqpacket peer=(label=netguard-compose-guard-v1),
   /usr/local/bin/netguard mrix,
   /usr/sbin/nft mrix,
   /etc/netguard/*.policy r,

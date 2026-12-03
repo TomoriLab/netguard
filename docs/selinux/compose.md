@@ -52,11 +52,15 @@ sudo rm -- "$stage/client.policy"
 sudo rmdir -- "$stage"
 ```
 
+## Verify enforcement
+
 For the full integration test, stop the example first to free its demo subnet. With the module loaded, run the following commands from a trusted checkout. The build places the demo images in the rootful Docker daemon. The test checks the guard type, an SELinux denial on a labeled fixture and allowed and blocked HTTP connections.
 
 ```bash
 sudo env DOCKER_HOST=unix:///run/docker.sock bash scripts/build-demo.sh
 sudo bash tests/system/selinux-compose.sh
 ```
+
+## Uninstall the module
 
 After stopping every deployment that uses this type, remove the module with `sudo semodule -r netguard_guard`. The source in `/etc/netguard/netguard_guard.cil` remains available for inspection and reinstallation.

@@ -1,4 +1,4 @@
-name: Linux runtime tests
+name: Linux runtime integration
 
 on:
   push:
@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   kernel:
-    name: Kernel and systemd (${{ matrix.arch }})
+    name: nftables, systemd and AppArmor enforcing (${{ matrix.arch }})
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
     strategy:
@@ -23,7 +23,8 @@ jobs:
           - arch: aarch64
             runner: ubuntu-24.04-arm
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - name: Check out NetGuard
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
       - name: Install kernel policy tools
@@ -51,15 +52,20 @@ jobs:
           sudo journalctl -u netguard-native-app -u netguard-native-guard -n 100 --no-pager
 
   docker:
-    name: Docker (${{ matrix.mode }})
+    name: ${{ matrix.test_name }} (x86_64)
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        mode: [rootful, rootless]
+        include:
+          - mode: rootful
+            test_name: Rootful Docker Compose and AppArmor enforcing
+          - mode: rootless
+            test_name: Rootless Docker with host enforcement
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - name: Check out NetGuard
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
       - name: Install Docker runtime prerequisites
@@ -82,7 +88,20 @@ jobs:
       - name: Start rootless Docker in a user service
         if: matrix.mode == 'rootless'
         run: |
-          sudo apt-get install -y uidmap slirp4netns dbus-user-session docker-ce-rootless-extras
+          sudo apt-get install -y uidmap slirp4netns dbus-user-session
+          if ! command -v dockerd-rootless-setuptool.sh >/dev/null; then
+            # The Ubuntu runner image removes Docker's APT source after installing the engine.
+            repo=https://download.docker.com/linux/ubuntu
+            key=/etc/apt/keyrings/netguard-ci-docker.asc
+            curl -fsSL "$repo/gpg" -o "$RUNNER_TEMP/docker.asc"
+            sudo install -Dm644 "$RUNNER_TEMP/docker.asc" "$key"
+            . /etc/os-release
+            echo "deb [arch=$(dpkg --print-architecture) signed-by=$key] $repo $VERSION_CODENAME stable" |
+              sudo tee /etc/apt/sources.list.d/netguard-ci-docker.list >/dev/null
+            sudo apt-get update -qq
+            version=$(dpkg-query -W -f='${Version}' docker-ce)
+            sudo apt-get install --no-install-recommends -y "docker-ce-rootless-extras=$version"
+          fi
           sudo loginctl enable-linger "$(id -un)"
           sudo systemctl start "user@$(id -u).service"
           export XDG_RUNTIME_DIR="/run/user/$(id -u)"
@@ -97,3 +116,19 @@ jobs:
         run: |
           sudo journalctl -u docker -n 80 --no-pager
           sudo journalctl -k -b -n 100 --no-pager
+
+  selinux:
+    name: SELinux enforcing on Fedora CoreOS (x86_64)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - name: Check out NetGuard
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Install virtual machine tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y qemu-system-x86 qemu-utils
+      - name: Exercise the guard on an enforcing Fedora CoreOS host
+        run: bash tests/system/selinux-vm.sh

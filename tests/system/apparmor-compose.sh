@@ -8,7 +8,12 @@ options=$("${docker[@]}" info --format '{{json .SecurityOptions}}')
 case "$options" in *'"name=apparmor"'*) ;; *) echo 'Daemon does not report AppArmor' >&2; exit 1;; esac
 case "$options" in *'"name=rootless"'*) echo 'Sidecar requires a rootful daemon' >&2; exit 1;; esac
 compose=("${docker[@]}" compose -p "$project" -f compose.yaml -f compose.release.yaml -f "$here/compose.apparmor.yaml")
-trap '"${compose[@]}" down --timeout 3' EXIT
+cleanup() {
+    result=$?
+    if (( result )); then "${compose[@]}" logs --no-color >&2 || true; fi
+    "${compose[@]}" down --timeout 3
+}
+trap cleanup EXIT
 "${compose[@]}" up -d --no-build --pull never --wait --wait-timeout 60
 "${compose[@]}" exec -T guard netguard lsm-status netguard-compose-guard-v1
 for service in app upstream; do

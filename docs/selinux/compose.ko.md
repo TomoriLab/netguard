@@ -52,11 +52,15 @@ sudo rm -- "$stage/client.policy"
 sudo rmdir -- "$stage"
 ```
 
+## 강제 적용 검증
+
 전체 통합 시험은 먼저 예제를 중지해 데모 서브넷을 비운 뒤 실행한다. 모듈이 적재된 호스트의 신뢰할 수 있는 소스 디렉터리에서 아래 명령을 실행한다. 빌드 스크립트가 rootful Docker 데몬에 이미지를 준비한다. 시험은 가드 타입, 라벨을 바꾼 시험 파일의 SELinux 접근 거부, HTTP 연결 허용·차단을 확인한다.
 
 ```bash
 sudo env DOCKER_HOST=unix:///run/docker.sock bash scripts/build-demo.sh
 sudo bash tests/system/selinux-compose.sh
 ```
+
+## 모듈 제거
 
 이 타입을 사용하는 모든 배포를 종료한 뒤 `sudo semodule -r netguard_guard`로 모듈을 제거한다. `/etc/netguard/netguard_guard.cil`의 소스는 남으므로 다시 확인하거나 설치할 수 있다.

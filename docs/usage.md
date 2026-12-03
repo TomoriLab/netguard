@@ -131,9 +131,11 @@ To persist the setting across reboots, the administrator can set `net.netfilter.
 | `src/enforcement/` | Host privilege checks, nftables enforcement and status checks |
 | `src/cli/` | Subcommands and help |
 | `tests/unit/` | Rust unit tests grouped by domain |
-| `tests/system/` | Integration tests for network namespaces, systemd, Docker, AppArmor and kernel logging |
+| `tests/system/` | Integration tests for network namespaces, systemd, Docker, AppArmor, SELinux and kernel logging |
 
-On each push and pull request, GitHub Actions runs the same unit tests on native Ubuntu 24.04 x86_64 and AArch64 runners. Run these checks locally with the following commands.
+On each push and pull request, GitHub Actions runs the same unit tests on native Ubuntu 24.04 x86_64 and AArch64 runners. On pull requests and pushes to `main`, the [Linux runtime workflow](../.github/workflows/runtime.yml) also tests named policies, packet filtering, guard reconciliation, kernel drop logs, native systemd units and AppArmor on both architectures. Its x86_64 Docker jobs exercise rootful Compose and the host guard for rootless workloads, including namespace replacement. The [SELinux VM job](../.github/workflows/runtime.yml) starts an enforcing x86_64 Fedora CoreOS guest and checks HTTP traffic and a kernel-enforced file denial.
+
+Run the Rust checks locally with the following commands.
 
 ```sh
 cargo test --locked --offline --all-targets

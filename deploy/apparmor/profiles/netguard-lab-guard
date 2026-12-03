@@ -25,6 +25,9 @@ profile netguard-lab-guard {
     network unix dgram,
     network unix stream,
     unix (create) type=dgram,
+    # Rust reports nft spawn errors over an unnamed socket pair.
+    unix (create) type=seqpacket,
+    unix (send, receive) type=seqpacket peer=(label=netguard-lab-guard),
     /run/systemd/notify w,
     /run/systemd/journal/stdout rw,
     /dev/null rw,
