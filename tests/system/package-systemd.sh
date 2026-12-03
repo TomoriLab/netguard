@@ -14,6 +14,8 @@ cleanup() {
     result=$?
     if [[ -n $guest ]]; then
         if (( result )); then
+            docker logs --tail 100 "$guest" >&2 || true
+            docker exec "$guest" systemctl is-system-running >&2 || true
             docker exec "$guest" journalctl -b -u 'netguard@*' -n 75 --no-pager >&2 || true
         fi
         docker rm -f "$guest" >/dev/null
@@ -37,8 +39,15 @@ DOCKERFILE
 # The guest needs its own mount and network namespaces for "ip netns" and the guard.
 guest=$(docker run -d --privileged --cgroupns=private --network=none \
     --tmpfs /run --tmpfs /tmp -e container=docker "$image" /sbin/init)
-timeout 90 docker exec "$guest" bash -euc \
-    'state=$(systemctl is-system-running --wait || true); [[ $state == running || $state == degraded ]]'
+# Docker accepts exec requests before the system manager's bus is available.
+timeout 90 docker exec "$guest" sh -c '
+    while :; do
+        case $(systemctl is-system-running 2>/dev/null) in
+            running|degraded) exit 0 ;;
+        esac
+        sleep 1
+    done
+'
 docker cp "${packages[0]}" "$guest:/var/tmp/netguard.$format"
 docker exec -i "$guest" bash -euo pipefail -s -- "$format" <<'GUEST'
 format=$1
