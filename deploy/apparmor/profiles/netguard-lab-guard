@@ -2,7 +2,8 @@ abi <abi/4.0>,
 include <tunables/global>
 
 # This named profile is selected explicitly by the service manager.
-profile netguard-lab-guard {
+# Keep disconnected mounts distinct from normal paths in the service namespace.
+profile netguard-lab-guard flags=(attach_disconnected.path=/netguard-disconnected/) {
     /opt/netguard-native-demo/netguard mrix,
     /opt/netguard-native-demo/group.policy r,
     /{,usr/}{bin,sbin}/nft mrix,
@@ -12,7 +13,7 @@ profile netguard-lab-guard {
     /{,usr/}lib{,32,64}/{,@{multiarch}/,*-linux-musl/}{ld-linux*,ld-musl-*,ld64,libc.musl-*}.so.[0-9]* mr,
     /{,usr/}lib/*-linux-musl/libc.so mr,
     /{,usr/}lib{,32,64}/{,@{multiarch}/,*-linux-musl/}lib{bsd,c,edit,gcc_s,gmp,jansson,md,mnl,ncurses*,nftables,nftnl,readline,tinfo,xtables}.so{,.[0-9]*} mr,
-    /usr/share/iproute2/{group,rt_realms} r,
+    /{etc,usr/share}/iproute2/{group,rt_realms} r,
     owner /proc/@{pid}/{maps,status,uid_map} r,
     owner /proc/@{pid}/attr/{,apparmor/}current r,
 
@@ -29,6 +30,7 @@ profile netguard-lab-guard {
     unix (create) type=seqpacket,
     unix (send, receive) type=seqpacket peer=(label=netguard-lab-guard),
     /run/systemd/notify w,
+    /netguard-disconnected/{run/,}systemd/notify w,
     /run/systemd/journal/stdout rw,
     /dev/null rw,
 

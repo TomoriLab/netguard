@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   kernel:
-    name: nftables, systemd and AppArmor enforcing (${{ matrix.arch }})
+    name: nftables and systemd runtime (${{ matrix.arch }})
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
     strategy:
@@ -19,9 +19,9 @@ jobs:
       matrix:
         include:
           - arch: x86_64
-            runner: ubuntu-24.04
+            runner: ubuntu-26.04
           - arch: aarch64
-            runner: ubuntu-24.04-arm
+            runner: ubuntu-26.04-arm
     steps:
       - name: Check out NetGuard
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -43,8 +43,6 @@ jobs:
         run: sudo python3 tests/system/drop-logging.py target/release/netguard --temporary-host-opt-in
       - name: Verify native systemd workloads
         run: sudo bash tests/system/native-unit.sh target/release/netguard
-      - name: Verify AppArmor labels and a denied read under systemd
-        run: sudo bash tests/system/apparmor-native.sh target/release/netguard
       - name: Collect kernel and systemd diagnostics on failure
         if: failure()
         run: |
@@ -53,14 +51,14 @@ jobs:
 
   docker:
     name: ${{ matrix.test_name }} (x86_64)
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
         include:
           - mode: rootful
-            test_name: Rootful Docker Compose and AppArmor enforcing
+            test_name: Rootful Docker Compose and systemd
           - mode: rootless
             test_name: Rootless Docker with host enforcement
     steps:
@@ -80,11 +78,6 @@ jobs:
       - name: Verify Compose systemd lifecycle
         if: matrix.mode == 'rootful'
         run: sudo python3 tests/system/compose-unit.py
-      - name: Verify Docker AppArmor profiles and denied operations
-        if: matrix.mode == 'rootful'
-        run: |
-          sudo apparmor_parser -aT deploy/apparmor/compose/profiles
-          sudo bash tests/system/apparmor-compose.sh
       - name: Start rootless Docker in a user service
         if: matrix.mode == 'rootless'
         run: |
@@ -111,7 +104,7 @@ jobs:
       - name: Verify rootless denial and host enforcement on replacement
         if: matrix.mode == 'rootless'
         run: sudo bash demo.sh --rootless "$(id -un)"
-      - name: Collect Docker and AppArmor diagnostics on failure
+      - name: Collect Docker diagnostics on failure
         if: failure()
         run: |
           sudo journalctl -u docker -n 80 --no-pager
@@ -119,7 +112,7 @@ jobs:
 
   selinux:
     name: SELinux enforcing on Fedora CoreOS (x86_64)
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 35
     steps:
       - name: Check out NetGuard

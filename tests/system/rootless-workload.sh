@@ -17,7 +17,8 @@ project="netguard-broker-$$"
 compose() { as_client compose -p "$project" -f "$PWD/compose.yaml" "$@"; }
 [[ -z $(as_client ps -aq --filter "label=com.docker.compose.project=$project") ]]
 [[ -z $(as_client network ls -q --filter "label=com.docker.compose.project=$project") ]]
-stage=$(mktemp -d /opt/netguard-rootless-test.XXXXXXXX)
+# Use a trusted parent even on CI images that make /opt world-writable.
+stage=$(mktemp -d /var/lib/netguard-rootless-test.XXXXXXXX)
 guard_pid=
 stop_guard() {
     if [[ -n $guard_pid ]]; then
@@ -63,7 +64,7 @@ cycle() {
         echo "Host guard ignored the required SELinux type" >&2
         return 1
     fi
-    grep -F 'invalid SELinux type name' <<< "$diagnostic"
+    grep -F 'invalid SELinux type name' <<< "$diagnostic" || { echo "$diagnostic" >&2; return 1; }
     "${entry[@]}" --action guard >"$stage/guard.log" 2>&1 &
     guard_pid=$!
     for attempt in {1..100}; do
