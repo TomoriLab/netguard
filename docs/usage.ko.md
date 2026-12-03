@@ -193,7 +193,9 @@ systemd 호스트에서는 `sudo journalctl -k -b -g 'NETGUARD DROP'`으로 현�
 | `tests/unit/` | 도메인별 Rust 단위 테스트 |
 | `tests/system/` | 네트워크 네임스페이스, systemd, Docker, AppArmor, SELinux와 커널 로그 통합 시험 |
 
-GitHub Actions는 push와 pull request마다 Ubuntu 26.04 LTS의 x86_64 및 AArch64 네이티브 러너에서 같은 단위 테스트를 실행한다. PR과 `main` 푸시에서 [Linux 런타임 워크플로](../.github/workflows/runtime.yml)는 두 아키텍처의 정책 저장소, 패킷 필터링, 가드의 규칙 복구, 커널 차단 로그, systemd 서비스를 시험한다. [AppArmor enforcing 워크플로](../.github/workflows/apparmor.yml)는 두 아키텍처에서 systemd 서비스에 프로파일을 적용하고 x86_64에서 rootful Docker Compose의 접근 거부를 검증한다. x86_64 Docker 작업은 rootful Compose와 rootless 워크로드용 호스트 가드를 실행하고 네임스페이스 교체 뒤 정책을 검증한다. [SELinux VM 작업](../.github/workflows/runtime.yml)은 x86_64 AlmaLinux 10.3 VM을 enforcing 모드로 부팅해 HTTP 연결 허용·차단과 커널의 파일 읽기 거부를 확인한다.
+GitHub Actions는 푸시나 PR에서 `README.md`, `README.ko.md` 또는 `docs/` 아래의 Markdown 파일만 변경되면 경로만 확인하고 빌드·테스트·패키징을 건너뛴다. PR에서는 전체 변경을 비교하므로 코드 변경 뒤에 문서 커밋을 추가해도 테스트를 실행한다. 수동 실행 시에는 선택한 워크플로의 테스트를 모두 실행한다.
+
+그 밖의 변경에서는 Ubuntu 26.04 LTS의 x86_64 및 AArch64 네이티브 러너에서 단위 테스트를 실행한다. PR과 `main` 푸시에서 [Linux 런타임 워크플로](../.github/workflows/runtime.yml)는 두 아키텍처의 정책 저장소, 패킷 필터링, 가드의 규칙 복구, 커널 차단 로그, systemd 서비스를 시험한다. [AppArmor enforcing 워크플로](../.github/workflows/apparmor.yml)는 두 아키텍처에서 systemd 서비스에 프로파일을 적용하고 x86_64에서 rootful Docker Compose의 접근 거부를 검증한다. x86_64 Docker 작업은 rootful Compose와 rootless 워크로드용 호스트 가드를 실행하고 네임스페이스 교체 뒤 정책을 검증한다. [SELinux VM 작업](../.github/workflows/runtime.yml)은 x86_64 AlmaLinux 10.3 VM을 enforcing 모드로 부팅해 HTTP 연결 허용·차단과 커널의 파일 읽기 거부를 확인한다.
 
 로컬 Rust 검사는 다음 명령으로 실행한다.
 
