@@ -19,5 +19,8 @@ pub fn require_authority() -> Result<()> {
             profile.to_str().ok_or("non-UTF-8 AppArmor profile name")?,
         )?;
     }
+    if let Some(kind) = env::var_os("NETGUARD_REQUIRE_SELINUX_TYPE") {
+        crate::selinux::require_type(kind.to_str().ok_or("non-UTF-8 SELinux type name")?)?;
+    }
     Ok(())
 }

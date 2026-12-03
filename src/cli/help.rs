@@ -7,10 +7,12 @@ const OVERVIEW: &str = "System policy store (default /etc/netguard)
   netguard validate @starter          Validate a named network policy offline
 
 Create and inspect
-  generate network|apparmor ...           Save with --name NAME, or use -o for a draft
+  generate network|apparmor|selinux ...   Save with --name NAME, or use -o for a draft
   render POLICY                           Preview the nftables transaction
   list [--json] [DIR]                     Read a network policy directory
   list --apparmor [--json] [DIR]          List stored AppArmor profiles
+  list --selinux [--json] [DIR]           List stored SELinux CIL modules
+  lsm-status --selinux TYPE               Check global enforcing mode and current process type
   lsm-status PROFILE                      Check the current AppArmor label
 
 Operate in the target network namespace (host root)
@@ -31,7 +33,7 @@ fn command_help(name: &str) -> Result<&'static str> {
             "init [DIR]\nCreate a default-deny starter policy. DIR defaults to /etc/netguard (or NETGUARD_POLICY_DIR). For a local draft, use init ./policies. Existing policies are preserved."
         }
         "list" => {
-            "list [--json] [DIR]\nList .policy files on disk, sorted by name, with validation results. Example: netguard list policies\nIf DIR is omitted, use NETGUARD_POLICY_DIR or /etc/netguard.\nlist --apparmor [--json] [DIR]  List stored AppArmor files.\nlist --live  Show the kernel table in the current namespace (host root)."
+            "list [--json] [DIR]\nList .policy files on disk, sorted by name, with validation results. Example: netguard list policies\nIf DIR is omitted, use NETGUARD_POLICY_DIR or /etc/netguard.\nlist --apparmor [--json] [DIR]  List stored AppArmor files.\nlist --selinux [--json] [DIR]  List stored SELinux CIL files.\nlist --live  Show the kernel table in the current namespace (host root)."
         }
         "generate" => super::generate::HELP,
         "validate" => {
@@ -56,7 +58,7 @@ fn command_help(name: &str) -> Result<&'static str> {
             "status POLICY\nCompare the file with the live NetGuard table in the current namespace. Requires host root. Exit 0 means they match."
         }
         "lsm-status" => {
-            "lsm-status PROFILE\nCheck whether the current process has the requested AppArmor profile in enforce mode."
+            "lsm-status PROFILE\nCheck whether the current process has the requested AppArmor profile in enforce mode.\nlsm-status --selinux TYPE\nRequire global SELinux enforcing mode and the current process type."
         }
         _ => {
             return Err(format!(
@@ -72,6 +74,9 @@ pub fn show(path: &[String]) -> Result<()> {
         [] => format!("{TAGLINE}\n\n{OVERVIEW}"),
         [name] => format!("Usage: netguard {}", command_help(name)?),
         [cmd, opt] if cmd == "list" && opt == "--apparmor" => "Usage: netguard list --apparmor [--json] [DIR]\nShow stored AppArmor profiles. Use lsm-status PROFILE to check the current process label.".into(),
+        [cmd, opt] if cmd == "list" && opt == "--selinux" => "Usage: netguard list --selinux [--json] [DIR]\nList SELinux CIL files on disk.".into(),
+        [cmd, opt] if cmd == "lsm-status" && opt == "--selinux" => "Usage: netguard lsm-status --selinux TYPE\nRequire global SELinux enforcing mode and the current process type.".into(),
+        [cmd, family, role @ ..] if cmd == "generate" && family == "selinux" && (role.is_empty() || matches!(role, [name] if name == "guard")) => format!("Usage: netguard {}\nGenerate the netguard_guard_t container policy module.",crate::selinux::generate::USAGE),
         [cmd, family, role] if cmd == "generate" && family == "apparmor" && matches!(role.as_str(),"guard"|"echo"|"app") => format!("Usage: netguard {}",crate::apparmor::generate::USAGE),
         [name, kind] if name == "generate" && kind == "network" => format!(
             "Usage: netguard {}\n\nExample: netguard generate network --egress tcp 192.0.2.8 443 -o api.policy",
@@ -81,7 +86,7 @@ pub fn show(path: &[String]) -> Result<()> {
             "Usage: netguard {}\n\nExample: netguard generate apparmor app reader /usr/bin/cat --read /etc/app.conf -o reader.apparmor",
             crate::apparmor::generate::USAGE
         ),
-        _ => return Err("expected 'help COMMAND' or 'help generate network|apparmor'".into()),
+        _ => return Err("expected 'help COMMAND' or 'help generate network|apparmor|selinux'".into()),
     };
     let invoked = std::env::args().next().unwrap_or_else(|| "netguard".into());
     // Keep terminal controls and Unicode direction markers out of displayed commands.

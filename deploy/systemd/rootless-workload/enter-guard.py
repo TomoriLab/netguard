@@ -58,7 +58,7 @@ def main():
         # nsenter opens this inherited fd, so PID exit/reuse cannot retarget the operation.
         os.set_inheritable(netfd, True)
         environment = {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LANG": "C"}
-        for key in ("NOTIFY_SOCKET", "NETGUARD_REQUIRE_APPARMOR"):
+        for key in ("NOTIFY_SOCKET", "NETGUARD_REQUIRE_APPARMOR", "NETGUARD_REQUIRE_SELINUX_TYPE"):
             if key in os.environ:
                 environment[key] = os.environ[key]
         os.execvpe("nsenter", ["nsenter", f"--net=/proc/self/fd/{netfd}", "--",

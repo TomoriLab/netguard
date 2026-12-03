@@ -2,6 +2,7 @@ FROM rust:1.100.1-alpine@sha256:18f976945a72e7862f00f6aa3b3c96e4abb0db4316dbb098
 WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
 COPY src src
+COPY deploy/selinux/netguard_guard.cil deploy/selinux/netguard_guard.cil
 COPY deploy/apparmor/profiles deploy/apparmor/profiles
 RUN RUSTFLAGS="-C target-feature=+crt-static" cargo build --locked --release
 

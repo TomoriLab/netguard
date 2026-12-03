@@ -51,6 +51,8 @@ sudo ./demo.sh
 | 네트워크 정책 목록을 JSON으로 받기 | `netguard list --json` |
 | 저장한 AppArmor 프로파일 조회 | `netguard list --apparmor` |
 | 앱의 AppArmor 프로파일 파일 만들기 | `sudo netguard generate apparmor app web-reader /usr/local/bin/web-reader --read /etc/web-reader/config --tcp4 --name web-reader` |
+| 가드의 SELinux 모듈 소스 생성 | `sudo netguard generate selinux guard --name netguard_guard` |
+| 저장한 SELinux 모듈 소스 조회 | `netguard list --selinux` |
 | 격리된 네임스페이스에서 커널 호환성 검사 | `sudo unshare --net netguard doctor @api` |
 
 정책을 실제 서비스에 적용하려면 아래 배포 방식에서 해당 경로를 선택한다. `apply`와 `guard`는 **호출한 네트워크 네임스페이스**의 테이블을 바꾸므로 호스트 셸에서 데모용 기본 차단 정책을 적용하면 호스트 통신에도 영향을 준다. 실제 정책과 가드 실행 파일은 관리자 소유 경로에 배포한다. @NAME으로 집행하면 이름이 가리키는 파일과 상위 디렉터리의 소유권 및 쓰기 권한을 확인한다. 가드의 자동 재적용 때도 같은 검사를 수행한다. 전체 경로를 사용하는 관리자는 해당 경로를 직접 보호해야 한다.
@@ -78,6 +80,7 @@ sudo netguard generate apparmor guard web-guard /opt/netguard/bin \
 | `list --live`, `status POLICY` | 전자는 현재 네임스페이스의 실제 NetGuard 테이블을 출력한다. 후자는 파일에서 기대한 규칙과 비교하고 일치하면 0을 반환한다. |
 | `guard POLICY` | 최초 적용·확인 후 systemd READY=1을 전송한다. 2초마다 정책 변경과 규칙 손실을 점검한다. 잘못된 파일 변경에는 마지막 정상 정책을 유지한다. |
 | `lsm-status PROFILE` | 현재 프로세스가 해당 AppArmor 프로파일의 enforce 모드인지 확인한다. |
+| `lsm-status --selinux TYPE` | 시스템이 enforcing 모드이며 현재 프로세스의 SELinux 타입이 기대값과 일치하는지 확인한다. |
 
 ## 배포 방식
 
@@ -87,6 +90,7 @@ sudo netguard generate apparmor guard web-guard /opt/netguard/bin \
 | rootful Docker | 아래 오프라인 데모 또는 `deploy/systemd/compose/`의 시스템 유닛을 사용한다. 사이드카만 NET_ADMIN을 갖는다. |
 | rootless Docker | `deploy/systemd/rootless-workload/`를 사용한다. 일반 사용자가 앵커를 만들고 호스트 관리자가 정책을 적용한 뒤 앱을 시작한다. rootless 데몬의 소유자와 배포 제어자를 신뢰하는 구성이다. |
 | AppArmor 강제 | `deploy/apparmor/native/` 또는 `deploy/apparmor/compose/`를 사용한다. 프로파일을 먼저 적재하고 실제 실행 라벨을 확인한다. 호스트 가드에서 NETGUARD_REQUIRE_APPARMOR를 지정하면 요구한 라벨이 enforce 모드가 아닐 때 집행을 거부한다. |
+| SELinux 가드 | [rootful Docker 배포](selinux/compose.ko.md)의 모듈을 적재하고 전용 `netguard_guard_t` 타입을 확인한다. |
 
 rootless 컨테이너의 UID 0 또는 NET_ADMIN만으로는 NetGuard를 집행할 수 없다. rootless 예제의 호스트 도우미는 대상 네임스페이스의 소유 UID를 확인하고 열린 파일 디스크립터로 고정한 다음 네트워크 네임스페이스만 바꾼다. 앵커를 교체할 때는 앱을 먼저 멈추고 새 가드의 준비 상태를 확인한 뒤 다시 시작한다. 임의의 앱부터 기동하는 절차나 악의적인 rootless 데몬 운영자에 대한 격리를 보장하지 않는다.
 
@@ -122,6 +126,7 @@ sudo journalctl -k -g 'NETGUARD DROP'
 | --- | --- |
 | `src/network_policy/` | 네트워크 정책 문법, 생성과 nftables 규칙 변환 |
 | `src/apparmor/` | AppArmor 프로파일 생성 |
+| `src/selinux/` | SELinux 모듈과 실행 모드·타입 검사 |
 | `src/policy_store/` | 프로파일 저장, 이름 조회와 목록 출력 |
 | `src/enforcement/` | 호스트 권한 확인, nftables 집행과 상태 검사 |
 | `src/cli/` | 하위 명령과 도움말 |
