@@ -1,12 +1,14 @@
 # NetGuard™ 0.1.0
 
+[한국어](README.ko.md)
+
 **NetGuard™ — container network policy enforcement**
 
-NetGuard는 컨테이너의 네트워크 네임스페이스에 nftables 정책을 적용한다. 호스트 관리자가 프로파일로 수신·송신 규칙을 관리할 수 있다. rootless Docker에서는 호스트의 가드가 정책을 집행한다.
+NetGuard applies ingress and egress rules with nftables inside a container’s network namespace. A host administrator manages policies in `/etc/netguard`. For rootless Docker workloads, the guard runs as root on the host and applies the policy in the workload’s namespace.
 
-## 설치
+## Install
 
-Linux 소스 디렉터리에서 실행한다. 빌드에는 Rust 2024 에디션을 지원하는 툴체인이 필요하고 정책 집행에는 `nft`가 필요하다.
+Build from the source directory on Linux with a Rust toolchain that supports the 2024 edition. Live enforcement requires the `nft` command.
 
 ```sh
 cargo build --release --locked --offline
@@ -14,7 +16,7 @@ sudo install -m 0755 target/release/netguard /usr/local/bin/netguard
 netguard --version
 ```
 
-## 첫 정책 만들기
+## Create a policy
 
 ```sh
 sudo netguard init
@@ -23,17 +25,17 @@ netguard list
 netguard validate @api
 ```
 
-예시 주소를 서비스의 실제 목적지로 바꾼다. 생성기는 `/etc/netguard/api.policy`에 정책을 저장한다. 적용 전에는 `netguard render @api`로 규칙을 확인한다. 전체 명령은 `netguard --help`로 볼 수 있다.
+Replace the example IP address with your service’s destination address. The generator writes `/etc/netguard/api.policy`. Preview the rules with `netguard render @api` before applying them in the target network namespace. Run `netguard --help` for the full command list.
 
-## 문서
+## Documentation
 
-- [정책 문법, 커널 차단 로그와 테스트](docs/usage.ko.md)
-- [systemd 서비스](docs/systemd/native.md) · [Docker Compose와 systemd](docs/systemd/compose.md) · [rootless Docker](docs/systemd/rootless-docker.md)
-- [AppArmor와 systemd](docs/apparmor/native.md) · [AppArmor와 Docker Compose](docs/apparmor/compose.md)
+- [Policy syntax, kernel drop logs and tests (Korean)](docs/usage.ko.md)
+- [systemd services](docs/systemd/native.md) · [Docker Compose with systemd](docs/systemd/compose.md) · [Rootless Docker](docs/systemd/rootless-docker.md)
+- [AppArmor with systemd](docs/apparmor/native.md) · [AppArmor with Docker Compose](docs/apparmor/compose.md)
 
-## 라이선스
+## License
 
-GNU General Public License 버전 2 전용(`GPL-2.0-only`). [LICENSE](LICENSE)
+NetGuard is licensed under version 2 of the GNU General Public License (`GPL-2.0-only`). [License text](LICENSE)
 
 ## AI-Generated Code Notice
 
