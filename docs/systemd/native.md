@@ -1,8 +1,34 @@
-# Native service group
+# NetGuard with systemd
 
 [한국어](native.ko.md)
 
-Run the demo from the repository root on Linux with systemd as PID 1.
+## Guard a named network namespace
+
+The DEB and RPM ship `netguard@.service`. Instance `netguard@api.service` runs `/usr/bin/netguard guard @api.policy` as host root in the workload namespace pinned at `/run/netns/api`. Its policy is `/etc/netguard/api.policy`. The administrator owns the namespace handle, policy file and parent directories. Startup requires a mounted namespace handle distinct from PID 1’s network namespace. Keep it pinned for the lifetime of the instance. When replacing the namespace, stop the workload and guard, provision the new handle, then start the guard. Start the workload in the same namespace after the guard reports ready.
+
+To try the template on a systemd host with iproute2, choose an unused policy and namespace name. The example creates an isolated namespace and permits loopback traffic.
+
+```sh
+sudo ip netns add ngdemo
+sudo netguard generate network --loopback --name ngdemo
+sudo systemctl start netguard@ngdemo.service
+sudo ip netns exec ngdemo netguard status @ngdemo
+sudo journalctl -u netguard@ngdemo.service -n 20 --no-pager
+```
+
+Stopping the service stops reconciliation. The installed rules remain in the namespace until the namespace is destroyed or its rules are changed. After verification, clean up the example with the following commands.
+
+```sh
+sudo systemctl stop netguard@ngdemo.service
+sudo ip netns delete ngdemo
+sudo rm -- /etc/netguard/ngdemo.policy
+```
+
+For boot-time enforcement, arrange for the namespace provisioning service to recreate the handle before the guard starts. Add dependencies on that service with `Requires=` and `After=` in an instance drop-in, then enable the instance with `sudo systemctl enable netguard@api.service`. After a package upgrade, restart configured guards to use the new executable and verify each policy in its namespace. Before uninstalling, disable and stop enabled instances with `sudo systemctl disable --now netguard@api.service`.
+
+## Native guard and application example
+
+The packages include example files under `/usr/share/netguard/examples/systemd/native/`. Run the integration test from a source checkout on a host with systemd as PID 1.
 
 ```sh
 cargo build --locked --release

@@ -17,6 +17,15 @@ NetGuard는 네트워크 정책으로 컨테이너에 들어오고 나가는 트
 
 패키지 관리자가 `/usr/bin/netguard`와 의존 패키지인 nftables를 설치한다. 설치한 버전은 `/usr/bin/netguard --version`으로 확인한다. root 소유의 정책 디렉터리는 `/etc/netguard`다. 첫 정책은 `sudo netguard init`으로 만들고 대상 네트워크 네임스페이스에서 가드를 시작해 적용한다. 예제 정책은 `/usr/share/doc/netguard/examples/`에 있다. DEB의 저작권 파일은 `/usr/share/doc/netguard/copyright`에 있고 추가 고지는 `/usr/share/netguard/licenses/`에 있다. RPM의 고지는 `/usr/share/licenses/netguard/`에 있다.
 
+### systemd 인스턴스 시작
+
+DEB와 RPM은 시스템 유닛 템플릿 두 개를 설치한다. 필요한 인스턴스는 관리자가 직접 시작한다.
+
+| 인스턴스 | 준비할 항목 |
+| --- | --- |
+| [`netguard@NAME.service`](systemd/native.ko.md) | `/run/netns/NAME`에 고정한 워크로드 네트워크 네임스페이스와 root 소유 정책 `/etc/netguard/NAME.policy`. |
+| [`netguard-compose@NAME.service`](systemd/compose.ko.md) | Compose 플러그인이 있는 rootful Docker, 배포용 Compose 파일, 로컬 데몬에 적재한 이미지. 인스턴스별 설정은 `/etc/netguard/instances/NAME.env`에 둔다. |
+
 ### 소스에서 빌드
 
 Linux에서 Rust 2024 에디션을 지원하는 툴체인으로 빌드한다. WSL에서는 Linux 파일시스템에 체크아웃한다. 실행 파일 이름은 `netguard`다. 정책을 집행할 호스트에는 nftables의 `nft`가 필요하다. `NETGUARD_NFT`로 실행 파일을 지정할 때는 신뢰하는 ELF 바이너리를 사용한다. 해당 파일과 경로의 모든 디렉터리는 root 소유이고 다른 사용자가 쓸 수 없어야 한다. NetGuard는 제한된 환경 변수를 전달해 `nft`를 실행한다. 관리자는 직접 지정한 바이너리의 동적 로더와 공유 라이브러리, 내장 라이브러리 검색 경로도 신뢰할 수 있는지 확인해야 한다.
@@ -129,8 +138,8 @@ sudo netguard status @api
 | 환경 | 배포·검증 경로 |
 | --- | --- |
 | 일반 systemd 서비스 | `deploy/systemd/native/`의 가드와 앱 유닛을 조합한다. PrivateNetwork는 루프백만 제공한다. 외부 통신이 필요한 네임스페이스는 인터페이스를 준비한 뒤 NetworkNamespacePath로 지정한다. |
-| rootful Docker | 아래 오프라인 데모 또는 `deploy/systemd/compose/`의 시스템 유닛을 사용한다. 사이드카만 NET_ADMIN을 갖는다. |
-| rootless Docker | `deploy/systemd/rootless-workload/`를 사용한다. 일반 사용자가 앵커를 만들고 호스트 관리자가 정책을 적용한 뒤 앱을 시작한다. rootless 데몬의 소유자와 배포 제어자를 신뢰하는 구성이다. |
+| rootful Docker | 아래 오프라인 데모 또는 패키지의 `netguard-compose@NAME.service` 인스턴스를 사용한다. 사이드카만 NET_ADMIN을 갖는다. |
+| rootless Docker | 패키지는 호스트 도우미와 Compose 예제를 `/usr/share/netguard/examples/systemd/rootless-workload/`에 설치한다. [rootless Docker 사용 가이드](systemd/rootless-docker.ko.md)를 참고한다. 일반 사용자가 앵커를 만들고 호스트 관리자가 정책을 적용한 뒤 앱을 시작한다. rootless 데몬의 소유자와 배포 제어자를 신뢰하는 구성이다. |
 | AppArmor 강제 | `deploy/apparmor/native/` 또는 `deploy/apparmor/compose/`를 사용한다. 프로파일을 먼저 적재하고 실제 실행 라벨을 확인한다. 호스트 가드에서 NETGUARD_REQUIRE_APPARMOR를 지정하면 요구한 라벨이 enforce 모드가 아닐 때 집행을 거부한다. |
 | SELinux 가드 | [rootful Docker 배포](selinux/compose.ko.md)의 모듈을 적재하고 전용 `netguard_guard_t` 타입을 확인한다. |
 

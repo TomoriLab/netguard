@@ -1,8 +1,34 @@
-# 네이티브 systemd 서비스 그룹
+# systemd로 NetGuard 실행
 
 [English](native.md)
 
-systemd가 PID 1로 실행되는 Linux에서 저장소 루트를 기준으로 예제를 실행한다.
+## 이름 있는 네트워크 네임스페이스에 가드 배치
+
+DEB와 RPM은 `netguard@.service`를 제공한다. `netguard@api.service`는 호스트 root 권한으로 `/run/netns/api`에 고정된 워크로드 네임스페이스에 들어가 `/usr/bin/netguard guard @api.policy`를 실행한다. 정책 파일은 `/etc/netguard/api.policy`다. 관리자는 네임스페이스 핸들, 정책 파일과 상위 디렉터리를 관리한다. 서비스를 시작하려면 PID 1의 네트워크 네임스페이스와 구분되는 핸들이 마운트되어 있어야 한다. 인스턴스가 실행되는 동안 핸들을 유지한다. 네임스페이스를 교체할 때는 워크로드와 가드를 중지하고 새 핸들을 준비한 뒤 가드를 시작한다. 가드가 준비되면 같은 네임스페이스에서 워크로드를 시작한다.
+
+systemd와 iproute2가 있는 호스트에서 다음 예제를 실행할 수 있다. 기존 정책이나 네임스페이스와 겹치지 않는 이름을 고른다. 예제는 격리된 네임스페이스를 만들고 루프백 통신을 허용한다.
+
+```sh
+sudo ip netns add ngdemo
+sudo netguard generate network --loopback --name ngdemo
+sudo systemctl start netguard@ngdemo.service
+sudo ip netns exec ngdemo netguard status @ngdemo
+sudo journalctl -u netguard@ngdemo.service -n 20 --no-pager
+```
+
+서비스를 중지하면 가드의 규칙 점검과 복구가 멈춘다. 이미 적용한 규칙은 네임스페이스를 제거하거나 직접 변경할 때까지 유지된다. 확인을 마치면 예제에서 만든 자원을 정리한다.
+
+```sh
+sudo systemctl stop netguard@ngdemo.service
+sudo ip netns delete ngdemo
+sudo rm -- /etc/netguard/ngdemo.policy
+```
+
+부팅 시 정책을 적용하려면 네임스페이스를 준비하는 서비스가 가드보다 먼저 핸들을 만들도록 설정한다. 인스턴스 드롭인에 그 서비스에 대한 `Requires=`와 `After=`를 추가한 뒤 `sudo systemctl enable netguard@api.service`를 실행한다. 패키지를 업그레이드한 후에는 실행 중인 가드를 재시작해 새 실행 파일을 사용하고 각 네임스페이스에서 정책을 확인한다. 패키지를 제거하기 전에 `sudo systemctl disable --now netguard@api.service`로 활성화한 인스턴스를 중지하고 자동 시작을 해제한다.
+
+## 네이티브 가드와 애플리케이션 예제
+
+패키지의 예제 파일은 `/usr/share/netguard/examples/systemd/native/`에 있다. systemd가 PID 1로 실행되는 호스트에서 소스 저장소의 통합 시험을 실행할 수 있다.
 
 ```sh
 cargo build --locked --release

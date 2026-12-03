@@ -1,0 +1,11 @@
+#!/bin/sh
+set -e
+
+if [ "$1" = remove ] && [ -z "${DPKG_ROOT:-}" ]; then
+    /usr/libexec/netguard/vendor-instances | while IFS= read -r unit; do
+        deb-systemd-invoke stop "$unit" || true
+    done
+fi
+
+#DEBHELPER#
+exit 0
