@@ -8,7 +8,7 @@ Run the build and test commands in this guide from the repository root.
 
 ## Install
 
-On Linux, use a Rust toolchain that supports the 2024 edition. On WSL, check out the source on the Linux filesystem. The executable is named `netguard`. The host that enforces policies needs the nftables `nft` command.
+On Linux, use a Rust toolchain that supports the 2024 edition. On WSL, check out the source on the Linux filesystem. The executable is named `netguard`. The host that enforces policies needs the nftables `nft` command. If `NETGUARD_NFT` selects a custom executable, it must be a trusted ELF binary. The binary and every directory in its path must be owned by root and not writable by other users. NetGuard invokes `nft` with a restricted environment. The administrator must also trust the custom binary’s dynamic loader and shared libraries, including any embedded library search paths.
 
 ```sh
 cargo build --release --locked --offline
@@ -70,7 +70,7 @@ Check the generated profile against the libraries and data paths the application
 
 | Command | Behavior |
 | --- | --- |
-| `list [DIR]`, `list --json [DIR]` | Lists `.policy` files by name with each file's validation result and errors. The default directory is `NETGUARD_POLICY_DIR` if set, otherwise `/etc/netguard`. The default system store also lists network policies from the legacy `policies.d` directory. Use the displayed path to address a legacy file directly. Any invalid policy produces a nonzero exit status after the full listing. |
+| `list [DIR]`, `list --json [DIR]` | Lists `.policy` files by name with each file's validation result and errors. The default directory is `NETGUARD_POLICY_DIR` if set, otherwise `/etc/netguard`. Policies at the top level of `/etc/netguard` receive the same regular-file and root-ownership checks as live `@name` operations. Explicit custom directories and legacy `policies.d` entries retain syntax validation. The default system store also lists network policies from the legacy `policies.d` directory. Use the displayed path to address a legacy file directly. Any invalid policy produces a nonzero exit status after the full listing. |
 | `init [DIR]`, `validate POLICY...` | Creates a starter policy or validates one or more policy files offline. |
 | `generate`, `render POLICY` | Generates a policy or prints the nftables transaction. Both operations can run offline as a regular user. |
 | `check POLICY`, `doctor [POLICY]` | Asks the kernel to validate the policy transaction in the current namespace without applying it. |

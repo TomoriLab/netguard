@@ -29,3 +29,7 @@ jobs:
           rustc -vV | grep -Fx "host: ${EXPECTED_ARCH}-unknown-linux-gnu"
       - name: Run unit tests
         run: cargo test --locked --offline --all-targets
+      - name: Check CLI security boundaries
+        run: |
+          cargo build --locked --offline
+          bash tests/system/cli-security.sh target/debug/netguard

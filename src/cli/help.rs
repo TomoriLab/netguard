@@ -84,6 +84,22 @@ pub fn show(path: &[String]) -> Result<()> {
         _ => return Err("expected 'help COMMAND' or 'help generate network|apparmor'".into()),
     };
     let invoked = std::env::args().next().unwrap_or_else(|| "netguard".into());
+    // Keep terminal controls and Unicode direction markers out of displayed commands.
+    let invoked = if invoked.chars().any(|character| {
+        character.is_control()
+            || matches!(
+                character,
+                '\u{061c}'
+                    | '\u{200b}'..='\u{200f}'
+                    | '\u{2028}'..='\u{202e}'
+                    | '\u{2060}'..='\u{206f}'
+                    | '\u{feff}'
+            )
+    }) {
+        "netguard".into()
+    } else {
+        invoked
+    };
     let display = if invoked
         .bytes()
         .all(|c| c.is_ascii_alphanumeric() || b"_-/.".contains(&c))

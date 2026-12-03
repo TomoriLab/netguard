@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+export LC_ALL=C
 root=$(realpath "$(dirname "$0")/../..")
 binary=$(realpath "${1:-$root/target/release/netguard}")
 cd "$root/deploy/systemd/native"
@@ -26,7 +27,7 @@ cleanup() {
     for pid in "${pids[@]}"; do kill "$pid" 2>/dev/null || true; done
     wait || true
     if mountpoint -q "$runtime/netns"; then umount "$runtime/netns"; fi
-    rm -f -- "$runtime"/{netns,netguard,echo-service.py,group.policy}
+    rm -f -- "$runtime"/{netns,netguard,echo-service.py,group.policy,sandbox-write-probe}
     rmdir "$runtime"
 }
 trap cleanup EXIT
@@ -88,6 +89,15 @@ systemctl reset-failed "$guard"
 install -m 644 group.policy "$runtime"
 systemctl start "$app"
 assert_shared
+# The privileged guard must not write to its deployed policy directory.
+if sandbox_result=$(nsenter -t "$guard_pid" -m touch "$runtime/sandbox-write-probe" 2>&1); then
+    echo "Guard wrote to its protected deployment directory" >&2
+    exit 1
+fi
+grep -Fq 'Read-only file system' <<< "$sandbox_result" || {
+    echo "$sandbox_result" >&2
+    exit 1
+}
 [[ $(nsenter -t "$guard_pid" -n ip -o link | wc -l) == 1 ]]
 probe "$app_pid" 127.0.0.1 18080 allow
 printf 'PASS private loopback, shared namespace and invalid-policy startup gate\n'
