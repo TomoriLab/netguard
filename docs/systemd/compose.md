@@ -15,12 +15,31 @@ sudo netguard init
 sudo netguard generate network --name client --egress tcp 192.0.2.2 8080
 sudo systemctl start netguard-compose@demo.service
 sudo journalctl -u netguard-compose@demo.service -n 20 --no-pager
-sudo systemctl stop netguard-compose@demo.service
 ```
 
 For a configured deployment that should start at boot, use `sudo systemctl enable --now netguard-compose@demo.service`. After upgrading the package, schedule an instance restart when the deployment is ready for its containers to be recreated. Before removing the package, run `sudo systemctl disable --now netguard-compose@demo.service` so systemd takes the project down while the unit is available.
 
 `up --wait` gates startup on Compose health. `ExecStopPost` removes the project on normal shutdown and partial startup failure. A restart replaces the whole group and causes downtime. Named persistent volumes survive a normal stop. After startup the unit has state `active (exited)`. During the trial it stayed active after the application was stopped, so monitor container health separately. Daemon restart and host boot were outside the trial.
+
+## Verify a dropped connection
+
+Keep the packaged demo instance running. On the Docker host, follow the [kernel logging instructions](../usage.md#kernel-logs-for-dropped-packets) to watch new drops. In a second terminal, use the instance name and project directory from your deployment. The values below match the example above.
+
+```sh
+instance=demo
+project_dir=/opt/netguard
+compose() {
+    sudo docker --host unix:///run/docker.sock compose -p "netguard-$instance" \
+        -f "$project_dir/compose.yaml" -f "$project_dir/compose.release.yaml" "$@"
+}
+compose exec -T upstream wget -T 2 -qO- http://127.0.0.1:8081/
+compose exec -T app wget -T 2 -qO- http://192.0.2.2:8080/
+compose exec -T app wget -T 2 -O /dev/null http://192.0.2.2:8081/
+```
+
+The server should return `ready` on port 8081 when contacted locally. From the app, port 8080 should return `ready` and port 8081 should time out. In the first terminal, look for `[NETGUARD DROP OUT]` with `DST=192.0.2.2`, `PROTO=TCP` and `DPT=8081`. TCP retries can produce multiple records for one connection attempt.
+
+Stop the example with `sudo systemctl stop "netguard-compose@${instance}.service"` when finished.
 
 ## Install the template from source
 

@@ -156,20 +156,29 @@ sudo docker --host unix:///run/docker.sock compose -p netguard-demo -f compose.y
 
 ## 차단 패킷의 커널 로그
 
-`input log-drops`와 `output log-drops`는 해당 방향의 허용 규칙 다음에 경고 수준의 커널 로그를 남긴다. 방향별 분당 5건, 초기 버스트 10건이다. 한도를 넘은 패킷도 차단한다. 일반적인 Linux 기본값에서는 초기 네트워크 네임스페이스만 커널 로그를 쓸 수 있다. 관리자가 모든 네임스페이스의 로그를 호스트 커널 버퍼에 허용할 수 있는 환경에서 아래 설정을 적용한다. 다른 테넌트의 로그도 호스트 버퍼에 들어올 수 있다. 출력에는 IP 주소와 포트가 포함된다. [Linux 커널 netfilter sysctl](https://www.kernel.org/doc/html/latest/networking/netfilter-sysctl.html)
+`input log-drops`와 `output log-drops`는 각 체인에서 기본 차단 정책까지 도달한 패킷을 커널 경고 수준으로 기록한다. 방향별 로그 한도는 분당 5건이며 초기 버스트는 10건이다. 로그 한도에 도달해도 패킷은 계속 차단된다.
+
+컨테이너의 연결 시간이 초과됐는데 `dmesg`에 로그가 없다면 호스트의 초기 네트워크 네임스페이스에서 다음 값을 확인한다. Docker Engine을 WSL 2 배포판 안에서 실행한다면 해당 배포판의 호스트 셸에서 확인한다.
+
+```sh
+sysctl net.netfilter.nf_log_all_netns
+```
+
+기본값 `0`에서는 다른 네트워크 네임스페이스의 규칙에 `log`가 있어도 패킷 로그가 호스트 커널 버퍼에 기록되지 않는다. 현재 부팅 동안 새 차단 로그를 보려면 호스트 관리자가 **모든 네트워크 네임스페이스**의 로깅을 허용해야 한다. 다른 워크로드가 기록하는 IP 주소와 포트도 같은 커널 버퍼에 표시될 수 있다. [Linux 커널 netfilter 문서](https://docs.kernel.org/networking/netfilter-sysctl.html)
 
 ```sh
 sudo sysctl -w net.netfilter.nf_log_all_netns=1
-sudo dmesg --follow | grep --line-buffered -F '[NETGUARD DROP'
 ```
 
-systemd 호스트에서는 저널에 기록된 커널 메시지를 확인할 수 있다.
+아래 명령으로 새 로그 수신을 시작한 뒤 다른 터미널에서 차단 대상에 다시 접속한다. 설정을 켜기 전에 차단된 패킷은 소급해서 기록되지 않는다. [Compose 데모](systemd/compose.ko.md#차단된-연결-확인)에서는 같은 서버가 두 포트에서 요청을 받는다.
 
 ```sh
-sudo journalctl -k -g 'NETGUARD DROP'
+sudo dmesg --follow-new | grep --line-buffered -F '[NETGUARD DROP'
 ```
 
-부팅 후에도 필요하면 관리자가 초기 네임스페이스에서 `/etc/sysctl.d/90-netguard-logging.conf`에 `net.netfilter.nf_log_all_netns = 1`을 설정한다. 배포 파일은 호스트의 값을 자동 변경하지 않는다. `tests/system/drop-logging.py`는 시험 중에만 값을 잠시 바꾸고 기존 값을 복원할 수 있다.
+systemd 호스트에서는 `sudo journalctl -k -b -g 'NETGUARD DROP'`으로 현재 부팅에서 기록된 패킷 로그를 확인한다. Compose 유닛 저널에서는 서비스 시작과 종료 기록을 확인할 수 있다.
+
+시험 전 값이 `0`이었다면 `sudo sysctl -w net.netfilter.nf_log_all_netns=0`으로 복원한다. 재부팅 후에도 로그가 필요하면 관리자가 호스트의 `/etc/sysctl.d/90-netguard-logging.conf`에 `net.netfilter.nf_log_all_netns = 1`을 설정한다.
 
 ## 소스와 테스트
 
@@ -184,7 +193,9 @@ sudo journalctl -k -g 'NETGUARD DROP'
 | `tests/unit/` | 도메인별 Rust 단위 테스트 |
 | `tests/system/` | 네트워크 네임스페이스, systemd, Docker, AppArmor, SELinux와 커널 로그 통합 시험 |
 
-GitHub Actions는 push와 pull request마다 Ubuntu 26.04 LTS의 x86_64 및 AArch64 네이티브 러너에서 같은 단위 테스트를 실행한다. PR과 `main` 푸시에서 [Linux 런타임 워크플로](../.github/workflows/runtime.yml)는 두 아키텍처의 정책 저장소, 패킷 필터링, 가드의 규칙 복구, 커널 차단 로그, systemd 서비스를 시험한다. [AppArmor enforcing 워크플로](../.github/workflows/apparmor.yml)는 두 아키텍처에서 systemd 서비스에 프로파일을 적용하고 x86_64에서 rootful Docker Compose의 접근 거부를 검증한다. x86_64 Docker 작업은 rootful Compose와 rootless 워크로드용 호스트 가드를 실행하고 네임스페이스 교체 뒤 정책을 검증한다. [SELinux VM 작업](../.github/workflows/runtime.yml)은 x86_64 AlmaLinux 10.3 VM을 enforcing 모드로 부팅해 HTTP 연결 허용·차단과 커널의 파일 읽기 거부를 확인한다.
+GitHub Actions는 푸시나 PR에서 `README.md`, `README.ko.md` 또는 `docs/` 아래의 Markdown 파일만 변경되면 경로만 확인하고 빌드·테스트·패키징을 건너뛴다. PR에서는 전체 변경을 비교하므로 코드 변경 뒤에 문서 커밋을 추가해도 테스트를 실행한다. 수동 실행 시에는 선택한 워크플로의 테스트를 모두 실행한다.
+
+그 밖의 변경에서는 Ubuntu 26.04 LTS의 x86_64 및 AArch64 네이티브 러너에서 단위 테스트를 실행한다. PR과 `main` 푸시에서 [Linux 런타임 워크플로](../.github/workflows/runtime.yml)는 두 아키텍처의 정책 저장소, 패킷 필터링, 가드의 규칙 복구, 커널 차단 로그, systemd 서비스를 시험한다. [AppArmor enforcing 워크플로](../.github/workflows/apparmor.yml)는 두 아키텍처에서 systemd 서비스에 프로파일을 적용하고 x86_64에서 rootful Docker Compose의 접근 거부를 검증한다. x86_64 Docker 작업은 rootful Compose와 rootless 워크로드용 호스트 가드를 실행하고 네임스페이스 교체 뒤 정책을 검증한다. [SELinux VM 작업](../.github/workflows/runtime.yml)은 x86_64 AlmaLinux 10.3 VM을 enforcing 모드로 부팅해 HTTP 연결 허용·차단과 커널의 파일 읽기 거부를 확인한다.
 
 로컬 Rust 검사는 다음 명령으로 실행한다.
 
@@ -194,7 +205,7 @@ cargo fmt --all --check
 cargo clippy --all-targets --locked --offline -- -D warnings
 ```
 
-네트워크 네임스페이스와 정책 집행을 확인하려면 릴리스 빌드 뒤 아래 시험을 실행한다. 커널 로그 시험은 호스트 설정을 일시 변경하므로 해당 옵션을 사용하기 전에 위의 로그 설정을 확인한다.
+네트워크 네임스페이스와 정책 집행을 확인하려면 릴리스 빌드 뒤 아래 시험을 실행한다. 아래 옵션을 사용하면 커널 로그 시험이 호스트 설정을 일시 변경하고 종료 시 원래 값으로 복원한다. 실행하기 전에 위의 로그 설정을 확인한다.
 
 ```sh
 sudo bash tests/system/netns.sh "$(realpath target/release/netguard)"

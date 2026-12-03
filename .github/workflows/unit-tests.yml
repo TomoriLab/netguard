@@ -6,25 +6,23 @@ permissions:
   contents: read
 
 jobs:
-  unit:
-    name: Rust, CLI, AppArmor profiles and SELinux policy (${{ matrix.arch }})
-    runs-on: ${{ matrix.runner }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - arch: x86_64
-            runner: ubuntu-26.04
-          - arch: aarch64
-            runner: ubuntu-26.04-arm
-    steps:
+  scope:
+    uses: ./.github/workflows/ci-scope.yml
+
+  # The branch ruleset requires both check names even when their jobs are skipped.
+  unit_x86_64:
+    name: Rust, CLI, AppArmor profiles and SELinux policy (x86_64)
+    needs: scope
+    if: ${{ !cancelled() && needs.scope.outputs.docs_only != 'true' }}
+    runs-on: ubuntu-26.04
+    env:
+      EXPECTED_ARCH: x86_64
+    steps: &unit_steps
       - name: Check out NetGuard
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
       - name: Verify native architecture
-        env:
-          EXPECTED_ARCH: ${{ matrix.arch }}
         run: |
           test "$(uname -m)" = "$EXPECTED_ARCH"
           rustc -vV | grep -Fx "host: ${EXPECTED_ARCH}-unknown-linux-gnu"
@@ -41,3 +39,12 @@ jobs:
           bash tests/system/apparmor-policy.sh target/debug/netguard
       - name: Link generated SELinux policy on AlmaLinux 10.3
         run: bash tests/system/selinux-policy.sh target/debug/netguard
+
+  unit_aarch64:
+    name: Rust, CLI, AppArmor profiles and SELinux policy (aarch64)
+    needs: scope
+    if: ${{ !cancelled() && needs.scope.outputs.docs_only != 'true' }}
+    runs-on: ubuntu-26.04-arm
+    env:
+      EXPECTED_ARCH: aarch64
+    steps: *unit_steps
