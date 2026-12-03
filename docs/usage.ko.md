@@ -30,9 +30,12 @@ DEB와 RPM은 아래 systemd 유닛 템플릿을 설치한다. 서비스 유형�
 
 ```sh
 netguard service list --json
+netguard service check compose demo --json
 netguard service status compose demo
 netguard service logs compose demo --follow
 ```
+
+서비스를 시작하기 전에는 `netguard service check`로 패키지 유닛과 준비 상태를 검사한다. `netns`에서는 정책 파일과 고정한 네트워크 네임스페이스를 확인한다. `compose`에서는 Docker 유닛과 CLI, 시스템 Compose 플러그인, 소켓, 프로젝트 파일을 확인한다. 인스턴스 환경 파일의 `NETGUARD_PROJECT_DIR`도 읽는다. 파일 읽기 권한이 root에만 있으면 `sudo`로 검사한다. JSON의 `checks`에는 항목별 결과와 사유가 들어 있다. `fail`은 확인한 문제를, `unknown`은 권한이나 사용자 정의 설정 때문에 확인할 수 없는 항목을 뜻한다. 모든 항목이 `pass`이면 종료 코드가 0이다. Compose 검사는 파일과 실행 파일, 로컬 소켓을 점검한다. 프로젝트를 시작할 때는 데몬 응답과 이미지 준비 여부, 컨테이너 상태를 확인한다.
 
 `netns` 인스턴스 이름은 정책 파일명에서 마지막 `.policy` 확장자를 뺀 이름이다. Compose 이름은 소문자 ASCII 영문자나 숫자로 시작하며 붙임표와 밑줄도 사용할 수 있다.
 
@@ -131,6 +134,7 @@ sudo netguard generate apparmor guard web-guard /opt/netguard/bin \
 | `migrate POLICY` | 기존 NetGuard 테이블의 규칙이 지정한 정책과 일치하면 새 버전으로 이전한다. |
 | `list --live` | 현재 네트워크 네임스페이스의 NetGuard 테이블을 출력한다. 테이블이 없으면 안내 문구를 출력하고 종료 코드 0을 반환한다. 컨테이너 정책을 확인하려면 가드의 네트워크 네임스페이스에서 실행한다. 저장된 정책 파일은 `netguard list`로 조회한다. |
 | `status POLICY` | 현재 적용된 규칙을 정책 파일과 비교한다. 테이블이 없거나 규칙이 다르면 0이 아닌 종료 코드를 반환한다. |
+| `diff POLICY` | 대상 네트워크 네임스페이스에서 호스트 root로 실행한다. 실제 규칙은 `-`, 파일이 요구하는 규칙은 `+`로 표시한다. 테이블 누락, 이전 버전의 테이블, 소유권 표식 누락도 구분한다. 종료 코드는 일치하면 0, 차이가 있으면 1, 권한 부족이나 입력 오류로 비교에 실패하면 2다. |
 | `guard POLICY` | 최초 적용·확인 후 systemd READY=1을 전송한다. 2초마다 정책 변경과 규칙 손실을 점검한다. 잘못된 파일 변경에는 마지막 정상 정책을 유지한다. |
 | `lsm-status PROFILE` | 현재 프로세스가 해당 AppArmor 프로파일의 enforce 모드인지 확인한다. |
 | `lsm-status --selinux TYPE` | 시스템이 enforcing 모드이며 현재 프로세스의 SELinux 타입이 기대값과 일치하는지 확인한다. |
@@ -177,6 +181,13 @@ sudo docker --host unix:///run/docker.sock compose -p netguard-demo -f compose.y
 ## 차단 패킷의 커널 로그
 
 `input log-drops`와 `output log-drops`는 각 체인에서 기본 차단 정책까지 도달한 패킷을 커널 경고 수준으로 기록한다. 방향별 로그 한도는 분당 5건이며 초기 버스트는 10건이다. 로그 한도에 도달해도 패킷은 계속 차단된다.
+
+호스트에서 `netguard logs`를 실행하면 현재 부팅의 `/dev/kmsg` 버퍼에 남아 있는 NetGuard 차단 기록을 읽는다. 기본값은 최근 50건이며 `--lines`로 0~1000건을 지정할 수 있다. `in`과 `out`은 정책을 적용한 네트워크 네임스페이스 기준이다. 여러 컨테이너가 함께 기록될 수 있으므로 출발지·목적지 주소와 포트를 확인한다. 커널 로그 읽기 권한이 필요하다.
+
+```sh
+sudo netguard logs --direction out --lines 20
+sudo netguard logs --lines 0 --follow
+```
 
 컨테이너의 연결 시간이 초과됐는데 `dmesg`에 로그가 없다면 호스트의 초기 네트워크 네임스페이스에서 다음 값을 확인한다. Docker Engine을 WSL 2 배포판 안에서 실행한다면 해당 배포판의 호스트 셸에서 확인한다.
 

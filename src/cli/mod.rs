@@ -3,30 +3,67 @@ mod help;
 mod service;
 
 use crate::{Result, apparmor, enforcement, network_policy, policy_store};
-use std::env;
+use std::{env, process::ExitCode};
 
-pub(crate) fn run() -> Result<()> {
+pub(crate) fn run() -> ExitCode {
     let args: Vec<_> = env::args().skip(1).collect();
+    match dispatch(&args) {
+        Ok(code) => code,
+        Err(error) => {
+            eprintln!("netguard: {error}");
+            // diff reserves exit code 1 for an observed difference.
+            if args.first().is_some_and(|command| command == "diff") {
+                ExitCode::from(2)
+            } else {
+                ExitCode::FAILURE
+            }
+        }
+    }
+}
+
+fn dispatch(args: &[String]) -> Result<ExitCode> {
     let Some((command, rest)) = args.split_first() else {
-        return help::show(&[]);
+        return help::show(&[]).map(|()| ExitCode::SUCCESS);
     };
     if command == "help" {
-        return help::show(rest);
+        return help::show(rest).map(|()| ExitCode::SUCCESS);
     }
     if matches!(args.last().map(String::as_str), Some("--help" | "-h"))
         && !args.iter().any(|s| s == "--")
     {
         let path = &args[..args.len() - 1];
         if matches!(path, [family, _, ..] if family == "service") {
-            return help::show(&path[..2]);
+            return help::show(&path[..2]).map(|()| ExitCode::SUCCESS);
         }
-        return help::show(path);
+        let topic = if matches!(command.as_str(), "diff" | "logs") {
+            &args[..1]
+        } else {
+            path
+        };
+        return help::show(topic).map(|()| ExitCode::SUCCESS);
     }
-    if matches!(args.as_slice(), [arg] if arg == "--version") {
+    if command == "diff" {
+        let [policy] = rest else {
+            return Err(help::usage_error(command));
+        };
+        return enforcement::diff(policy).map(|matches| {
+            if matches {
+                ExitCode::SUCCESS
+            } else {
+                ExitCode::FAILURE
+            }
+        });
+    }
+    execute(command, args).map(|()| ExitCode::SUCCESS)
+}
+
+fn execute(command: &str, args: &[String]) -> Result<()> {
+    if matches!(args, [arg] if arg == "--version") {
         println!("netguard {}", env!("CARGO_PKG_VERSION"));
         return Ok(());
     }
-    match args.as_slice() {
+    match args {
+        [action, args @ ..] if action == "logs" => return crate::packet_logs::run(args),
         [action, args @ ..] if action == "service" => return service::run(args),
         [action, args @ ..] if action == "init" => return policy_store::files::run(args),
         [action, args @ ..] if action == "validate" && !args.is_empty() => {
@@ -69,7 +106,7 @@ pub(crate) fn run() -> Result<()> {
         }
         _ => {}
     }
-    let [action, path] = args.as_slice() else {
+    let [action, path] = args else {
         return Err(help::usage_error(command));
     };
     match action.as_str() {

@@ -30,9 +30,12 @@ The DEB and RPM install the systemd templates below. Use the instance name with 
 
 ```sh
 netguard service list --json
+netguard service check compose demo --json
 netguard service status compose demo
 netguard service logs compose demo --follow
 ```
+
+Before starting a service, run `netguard service check` to inspect the packaged unit and its prerequisites. For `netns`, it checks the policy file and pinned network namespace. For `compose`, it checks the Docker unit, CLI, system Compose plugin, socket and project files. A readable instance environment file can set `NETGUARD_PROJECT_DIR`. Run with `sudo` when the instance file is restricted to root. The JSON `checks` array gives the result and reason for each item. A `fail` identifies a detected problem. An `unknown` identifies a check that permissions or a custom configuration prevented. The command exits 0 when every item passes. The Compose checks inspect files, executables and the local socket. Verify daemon availability, image readiness and container health when you start the project.
 
 For a `netns` instance, use the policy name without the final `.policy` file extension. Compose names start with a lowercase ASCII letter or digit and may also contain hyphens and underscores.
 
@@ -131,6 +134,7 @@ Check the generated profile against the libraries and data paths the application
 | `migrate POLICY` | Migrates an existing NetGuard deployment whose live rules match the supplied policy. |
 | `list --live` | Shows the NetGuard table in the current network namespace. If the table is absent, prints a message and exits with status 0. For a container deployment, run this in the guard’s network namespace. Use `netguard list` to see saved policy files. |
 | `status POLICY` | Compares the live rules with the policy file. A missing table or a mismatch returns a nonzero exit status. |
+| `diff POLICY` | Run as host root in the target network namespace. Lines starting with `-` show live rules and `+` shows rules requested by the file. A missing table, a legacy table or a missing ownership marker is reported separately. Exit codes are 0 for a match, 1 for differences and 2 when a permission or input error prevents comparison. |
 | `guard POLICY` | Applies and verifies the initial policy, then sends systemd `READY=1`. Every two seconds the guard checks for policy changes and missing rules. An invalid file update leaves the last valid policy in effect. |
 | `lsm-status PROFILE` | Checks that the current process is running under the specified AppArmor profile in enforce mode. |
 | `lsm-status --selinux TYPE` | Checks global enforcing mode and the current process’s SELinux type. |
@@ -177,6 +181,13 @@ sudo docker --host unix:///run/docker.sock compose -p netguard-demo -f compose.y
 ## Kernel logs for dropped packets
 
 The `input log-drops` and `output log-drops` directives log packets that reach the default drop in their respective chains. Each direction logs at kernel warning level, with a limit of five messages per minute and an initial burst of ten. Packets over the limit still drop.
+
+Run `netguard logs` on the host to read NetGuard drops retained in the current boot’s `/dev/kmsg` buffer. The default is the last 50 matches. Use `--lines` for a count from 0 to 1000. The directions `in` and `out` are relative to the protected network namespace. Drops from multiple containers can appear together. Use the source and destination addresses and ports to identify traffic. The caller needs kernel log read access.
+
+```sh
+sudo netguard logs --direction out --lines 20
+sudo netguard logs --lines 0 --follow
+```
 
 If a container connection times out and `dmesg` stays quiet, check the host setting from the initial network namespace. On WSL 2 with Docker Engine running in the distribution, run this in the WSL host shell.
 

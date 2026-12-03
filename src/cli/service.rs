@@ -44,6 +44,51 @@ fn table(units: &[Unit]) {
     }
 }
 
+fn check(target: &Target, as_json: bool) -> Result<()> {
+    use service::preflight::{State, examine};
+    let checks = examine(target);
+    let state = checks
+        .iter()
+        .map(|item| item.state)
+        .max()
+        .unwrap_or(State::Unknown);
+    if as_json {
+        let rows = checks
+            .iter()
+            .map(|item| {
+                format!(
+                    "{{\"id\":{},\"result\":{},\"detail\":{}}}",
+                    quoted(item.id),
+                    quoted(item.state.label()),
+                    quoted(&item.detail)
+                )
+            })
+            .collect::<Vec<_>>();
+        println!(
+            "{{\"type\":{},\"name\":{},\"unit\":{},\"result\":{},\"checks\":[{}]}}",
+            quoted(target.kind.label()),
+            quoted(&target.name),
+            quoted(&target.unit()),
+            quoted(state.label()),
+            rows.join(",")
+        );
+    } else {
+        println!("{}  {}", target.unit(), state.label());
+        for item in checks {
+            println!(
+                "{}  {}  {}",
+                item.state.label(),
+                item.id,
+                quoted(&item.detail)
+            );
+        }
+    }
+    if state != State::Pass {
+        return Err(format!("startup preflight for {}: {}", target.unit(), state.label()).into());
+    }
+    Ok(())
+}
+
 pub(super) fn run(args: &[String]) -> Result<()> {
     let Some((verb, operands)) = args.split_first() else {
         return super::help::show(&["service".into()]);
@@ -66,6 +111,7 @@ pub(super) fn run(args: &[String]) -> Result<()> {
     };
     let target = Target::new(kind, name)?;
     match verb.as_str() {
+        "check" => check(&target, option(flags, "--json")?),
         "status" => {
             let as_json = option(flags, "--json")?;
             let unit = service::show(&target)?;

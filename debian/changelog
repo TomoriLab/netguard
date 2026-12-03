@@ -1,3 +1,11 @@
+netguard (0.2.0-2) unstable; urgency=medium
+
+  * Compare policy files with live nftables rules and inspect kernel packet
+    drop records from the command line.
+  * Check packaged systemd instance prerequisites before starting a service.
+
+ -- Euiseo Cha <escha@zeroday0619.dev>  Fri, 04 Dec 2026 00:57:53 +0900
+
 netguard (0.2.0-1) unstable; urgency=medium
 
   * Add the netguard service commands for inspecting and managing packaged

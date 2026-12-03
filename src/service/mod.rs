@@ -1,4 +1,5 @@
 mod manager;
+pub(crate) mod preflight;
 
 use crate::{Result, linux_identity::host_root, profile_name};
 pub(crate) use manager::{Unit, list, logs, show};

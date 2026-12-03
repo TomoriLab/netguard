@@ -57,6 +57,14 @@ export LC_ALL=C
 install_package() {
     if [[ $format == deb ]]; then dpkg -i /var/tmp/netguard.deb; else rpm -U --replacepkgs /var/tmp/netguard.rpm; fi
 }
+# Keep diagnostics on stdout machine-readable when an inspection fails or is inconclusive.
+preflight_failure() {
+    if netguard service check "$1" "$2" --json >/tmp/preflight.json 2>/tmp/preflight.err; then
+        echo "Unexpected passing preflight for $1 $2" >&2
+        exit 1
+    fi
+    jq -e '.result == "fail" or .result == "unknown"' /tmp/preflight.json >/dev/null
+}
 refuse_start() {
     if netguard service start netns "$name"; then
         echo "Unexpected success starting $unit" >&2
@@ -98,6 +106,32 @@ test -z "$(systemctl list-units --state=active --no-legend 'netguard*.service')"
 test "$(find /etc/systemd/system -type l -name 'netguard*.service' -print)" = "$local_link"
 systemctl is-enabled --quiet "$local_unit"
 test ! -e /etc/netguard/starter.policy
+# A preflight inspects Compose files and executable metadata without executing plugins or reading back secrets.
+preflight_failure compose packaged
+jq -e 'any(.checks[]; .id == "compose-plugin" and .result == "unknown")' /tmp/preflight.json
+install -d -m 755 /usr/local/lib/docker/cli-plugins "/opt/with spaces" /etc/netguard/instances
+cat >/usr/local/lib/docker/cli-plugins/docker-compose <<'PLUGIN'
+#!/bin/sh
+touch /tmp/netguard-plugin-ran
+exit 1
+PLUGIN
+chmod 755 /usr/local/lib/docker/cli-plugins/docker-compose
+printf 'PRIVATE_VALUE=do-not-print-this-value\nNETGUARD_PROJECT_DIR="/opt/with spaces"\n' >/etc/netguard/instances/packaged.env
+chmod 600 /etc/netguard/instances/packaged.env
+touch "/opt/with spaces/compose.yaml" "/opt/with spaces/compose.release.yaml"
+preflight_failure compose packaged
+jq -e 'any(.checks[]; .id == "compose-file" and .result == "pass" and (.detail | contains("/opt/with spaces/compose.yaml"))) and any(.checks[]; .id == "compose-plugin" and .result == "pass")' /tmp/preflight.json
+if grep -Fq 'do-not-print-this-value' /tmp/preflight.json /tmp/preflight.err; then
+    echo 'Preflight disclosed an unrelated instance setting' >&2
+    exit 1
+fi
+if runuser -u nobody -- netguard service check compose packaged --json >/tmp/nobody-preflight.json; then
+    echo 'An unreadable environment file produced a passing preflight' >&2
+    exit 1
+fi
+jq -e 'any(.checks[]; .id == "project-directory" and .result == "unknown")' /tmp/nobody-preflight.json
+test ! -e /tmp/netguard-plugin-ran
+test "$(systemctl show "$compose" -p ActiveState --value)" = inactive
 # Enabled instances of an inactive target may be absent from systemd's loaded units.
 cold=netguard@cold.service
 mkdir "/run/systemd/system/$cold.d"
@@ -108,6 +142,8 @@ WantedBy=netguard-cold.target
 UNIT
 printf '[Unit]\nDescription=Inactive test target\n' > /run/systemd/system/netguard-cold.target
 systemctl daemon-reload
+preflight_failure netns cold
+jq -e '.result == "unknown" and any(.checks[]; .id == "prerequisites" and .result == "unknown")' /tmp/preflight.json
 netguard service enable netns cold
 systemctl daemon-reload
 test -L "/etc/systemd/system/netguard-cold.target.wants/$cold"
@@ -144,10 +180,14 @@ test "$(systemctl is-enabled "$unit" || true)" = disabled
 netguard generate network --name "$name.policy" --egress tcp 192.0.2.1 443
 policy="/etc/netguard/$name.policy"
 baseline=$(nft --stateless list ruleset)
+preflight_failure netns "$name"
+jq -e '.result == "fail" and any(.checks[]; .id == "policy" and .result == "pass") and any(.checks[]; .id == "namespace" and .result == "fail")' /tmp/preflight.json
 refuse_start
 # A valid nsfs mount can still refer to PID 1's namespace.
 ip netns attach "$name" 1
 test "/run/netns/$name" -ef /proc/1/ns/net
+preflight_failure netns "$name"
+jq -e 'any(.checks[]; .id == "namespace" and .result == "fail" and (.detail | contains("PID 1")))' /tmp/preflight.json
 refuse_start
 test "$(nft --stateless list ruleset)" = "$baseline"
 ip netns del "$name"
@@ -155,9 +195,14 @@ ip netns del "$name"
 ip netns add "$name"
 mv "$policy" "$policy.valid"
 printf '%s\n' 'invalid directive' > "$policy"
+preflight_failure netns "$name"
+jq -e 'any(.checks[]; .id == "policy" and .result == "fail")' /tmp/preflight.json
 refuse_start
 test -z "$(ip netns exec "$name" nft list tables inet)"
 mv "$policy.valid" "$policy"
+netguard service check netns "$name" --json | jq -e '.result == "pass" and all(.checks[]; .result == "pass")'
+test "$(systemctl show "$unit" -p ActiveState --value)" = inactive
+test -z "$(ip netns exec "$name" nft list tables inet)"
 # The controller always targets the local system manager.
 env PATH=/nonexistent DBUS_SYSTEM_BUS_ADDRESS=unix:path=/missing \
     /usr/bin/netguard service enable netns "$name" --now
@@ -192,6 +237,8 @@ netguard service enable netns "$name" --now
 pid=$(systemctl show "$unit" -p MainPID --value)
 test "$pid" != 0
 
+preflight_failure netns admin
+jq -e 'any(.checks[]; .id == "template" and .result == "fail")' /tmp/preflight.json
 systemctl start "$local_unit"
 local_pid=$(systemctl show "$local_unit" -p MainPID --value)
 test "$local_pid" != 0

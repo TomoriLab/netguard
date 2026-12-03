@@ -8,7 +8,7 @@ use std::path::{Component, Path};
 use std::process::Command;
 
 unsafe extern "C" {
-    fn fcntl(fd: i32, command: i32, argument: i32) -> i32;
+    fn fcntl(fd: i32, command: i32, ...) -> i32;
 }
 
 const F_SETFD: i32 = 2;

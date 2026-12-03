@@ -1,3 +1,6 @@
+mod difference;
+pub(super) use difference::report;
+
 use crate::Result;
 use crate::network_policy::{TABLE_MARKER, TABLE_NAME};
 use std::env;
@@ -115,20 +118,18 @@ impl LiveTable {
         })
     }
 
-    fn matches_policy(&self, rules: &str) -> bool {
-        // Compare the complete table body apart from the compiler's header and owner comment.
-        let expected = rules
-            .lines()
-            .skip(2)
-            .map(str::trim)
-            .filter(|line| !line.is_empty());
-        let mut actual = self
-            .listing
+    fn body(&self) -> impl Iterator<Item = &str> {
+        self.listing
             .lines()
             .skip(1)
             .filter(|line| !(self.marked && line.strip_prefix('\t') == Some(TABLE_MARKER)))
             .map(str::trim)
-            .filter(|line| !line.is_empty());
+            .filter(|line| !line.is_empty())
+    }
+
+    fn matches_policy(&self, rules: &str) -> bool {
+        let expected = policy_body(rules);
+        let mut actual = self.body();
         for line in expected {
             if !actual.next().is_some_and(|live| same_rule(line, live)) {
                 return false;
@@ -136,6 +137,15 @@ impl LiveTable {
         }
         actual.next().is_none()
     }
+}
+
+fn policy_body(rules: &str) -> impl Iterator<Item = &str> {
+    // The compiler emits the table header and ownership marker before the chain definitions.
+    rules
+        .lines()
+        .skip(2)
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
 }
 
 fn same_rule(expected: &str, live: &str) -> bool {

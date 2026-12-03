@@ -29,6 +29,8 @@ netguard validate @api
 
 예시 주소를 서비스의 실제 목적지로 바꾼다. 생성기는 `/etc/netguard/api.policy`에 정책을 저장한다. 적용 전에는 `netguard render @api`로 규칙을 확인한다. 전체 명령은 `netguard --help`로 볼 수 있다.
 
+서비스 시작 전에는 `netguard service check compose demo`로 Compose 배포 설정을 확인한다. 운영 중에는 대상 네트워크 네임스페이스에서 `sudo netguard diff @api`로 적용된 규칙과 파일을 비교하고 호스트에서 `sudo netguard logs --direction out`으로 송신 차단 기록을 조회한다.
+
 ## 문서
 
 - [정책 문법, 커널 차단 로그와 테스트](docs/usage.ko.md)

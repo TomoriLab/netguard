@@ -50,7 +50,15 @@ fn query(args: &[&str]) -> Result<String> {
     Ok(String::from_utf8(output.stdout)?)
 }
 
-fn inspect(target: &Target) -> Result<Unit> {
+pub(super) fn docker_load_state() -> Result<String> {
+    Ok(
+        query(&["show", "--property=LoadState", "--value", "docker.service"])?
+            .trim_end()
+            .to_owned(),
+    )
+}
+
+pub(super) fn inspect(target: &Target) -> Result<Unit> {
     let output = query(&[
         "show",
         "--all",
@@ -229,7 +237,19 @@ fn first_fragment(paths: &[PathBuf], name: &str) -> Result<Option<PathBuf>> {
 }
 
 impl Unit {
-    fn require_vendor_template(&self) -> Result<()> {
+    pub(super) fn has_drop_ins(&self) -> bool {
+        !self.drop_ins.is_empty()
+    }
+
+    pub(super) fn require_vendor_template(&self) -> Result<()> {
+        if self.id != self.name.unit() {
+            return Err(format!(
+                "{} resolves to another systemd unit: {}",
+                self.name.unit(),
+                self.id
+            )
+            .into());
+        }
         let template = self.name.kind.template();
         let vendor = Path::new("/usr/lib/systemd/system").join(template);
         if self.load != "loaded" {

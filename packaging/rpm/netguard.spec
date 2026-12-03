@@ -1,6 +1,6 @@
 Name:           netguard
 Version:        0.2.0
-Release:        1%{?dist}
+Release:        2%{?dist}
 Summary:        Container network policy enforcement for Linux
 
 License:        GPL-2.0-only
@@ -72,6 +72,9 @@ fi
 %{_datadir}/netguard
 
 %changelog
+* Fri Dec 04 2026 Tomori Lab - 0.2.0-2
+- Add policy diff, kernel drop log queries and systemd instance checks.
+
 * Fri Dec 04 2026 Tomori Lab - 0.2.0-1
 - Add CLI control for packaged systemd service instances.
 
