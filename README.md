@@ -1,8 +1,8 @@
-# NetGuard™
+# NetGuard
 
 [한국어](README.ko.md)
 
-**NetGuard™ — container network policy enforcement**
+**NetGuard — container network policy enforcement**
 
 NetGuard applies ingress and egress rules with nftables inside a container’s network namespace. A host administrator manages policies in `/etc/netguard`. For rootless Docker workloads, the guard runs as root on the host and applies the policy in the workload’s namespace.
 

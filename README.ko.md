@@ -1,8 +1,8 @@
-# NetGuard™
+# NetGuard
 
 [English](README.md)
 
-**NetGuard™ — container network policy enforcement**
+**NetGuard — container network policy enforcement**
 
 NetGuard는 컨테이너의 네트워크 네임스페이스에 nftables 정책을 적용한다. 호스트 관리자가 프로파일로 수신·송신 규칙을 관리할 수 있다. rootless Docker에서는 호스트의 가드가 정책을 집행한다.
 
