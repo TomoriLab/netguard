@@ -1,6 +1,6 @@
 use crate::Result;
 
-pub const TAGLINE: &str = "NetGuard™ — container network policy enforcement";
+pub const TAGLINE: &str = "NetGuard — container network policy enforcement";
 const OVERVIEW: &str = "System policy store (default /etc/netguard)
   sudo netguard init                  Create a starter policy in the system store
   netguard list                       Show installed network policies
